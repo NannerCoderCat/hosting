@@ -68,7 +68,7 @@ end
 
 if SERVER then
     local api = string.format("https://api.github.com/repos/%s/%s/commits/%s", GH.owner, GH.repo, GH.branch)
-    local running, offered, packed
+    local running, offered, packed, packedZ
     local waiting, sent = {}, {}
 
     local function latest(cb, fail)
@@ -81,15 +81,14 @@ if SERVER then
         end, fail)
     end
 
-    -- One uncompressed stream per tick: compressing a few hundred KB in net.send, or sending to everyone in
-    -- the tick the script starts, exceeds the CPU quota.
+    -- One stream per tick, never compressed by net.send: that compresses per player inside the quota.
     local function sendOne()
         local ply = next(waiting)
         if not ply then timer.remove("gh_flush") return end
         if not isValid(ply) then waiting[ply] = nil return end
         if not net.canWriteStream() then return end
         waiting[ply], sent[ply] = nil, true
-        net.start("gh_bundle") net.writeStream(packed, false) net.send(ply)
+        net.start("gh_bundle") net.writeBool(packedZ) net.writeStream(packed, false) net.send(ply)
     end
     local function flush()
         if packed and not timer.exists("gh_flush") then timer.create("gh_flush", 0.25, 0, sendOne) end
@@ -108,10 +107,16 @@ if SERVER then
             if item[1] == "main" then bundle.main = body else bundle.files[item[1]] = body end
             left = left - 1
             if left > 0 then return end
-            packed = packBundle(bundle)
-            print(string.format("[updater] downloaded in %.1fs; %d KB to send each player", timer.systime() - t0, #packed / 1024))
-            run(bundle)
+            local raw = packBundle(bundle)
+            local tc = timer.systime()
+            -- Compressed once, before the script starts: the CPU quota is a moving average, so the script waits
+            -- for this spike to leave it. Clients receive a stream of a few chunks instead of a dozen.
+            local small = bit.compress(raw)
+            packed, packedZ = small or raw, small ~= nil
+            print(string.format("[updater] downloaded in %.1fs; %d KB to send each player (%d KB before compression, %.0f ms)",
+                tc - t0, #packed / 1024, #raw / 1024, (timer.systime() - tc) * 1000))
             flush()
+            timer.simple(1.6, function() run(bundle) end)
         end
         local function nextFile()
             local item = table.remove(queue)
@@ -175,7 +180,9 @@ if GH_BUNDLE then
 else
     net.receive("gh_bundle", function()
         timer.remove("gh_hello")
+        local compressed = net.readBool()
         net.readStream(function(data)
+            if data and compressed then data = bit.decompress(data, 16e6) end
             local bundle = unpackBundle(data)
             if bundle then run(bundle) else print("[updater] code transfer failed") end
         end)
