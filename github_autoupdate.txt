@@ -1,0 +1,180 @@
+--@name GitHub Auto-Update Loader
+--@author DevNanners, Claude
+--@shared
+--@permissions http.get enablehud input input.enablecursor
+-- AI generated (Claude). Runs a script from GitHub and offers the owner a restart when a new commit lands.
+-- A bootstrap chip can set the global GH_CONFIG before running this file. Its includes map each path the
+-- remote script passes to require() onto a file in the repo; those are fetched first and served from memory.
+
+local GH = GH_CONFIG or {owner = "YourUser", repo = "YourRepo", branch = "main", path = "script.txt", poll = 180}
+GH.poll = GH.poll or 180
+local RAW = "https://raw.githubusercontent.com/%s/%s/%s/%s"
+
+local function errText(e) return type(e) == "table" and e.message or tostring(e) end
+
+local sources, loaded, realRequire = {}, {}, require
+if GH.includes then
+    require = function(path, ...)
+        local src = sources[path]
+        if not src then return realRequire(path, ...) end
+        if loaded[path] == nil then
+            local fn, err = loadstring(src, "github:" .. GH.includes[path])
+            if not fn then error(errText(err)) end
+            local r = fn(...)
+            loaded[path] = r == nil and true or r
+        end
+        return loaded[path]
+    end
+end
+
+-- Pinning raw fetches to a commit SHA keeps every realm on identical code despite raw's CDN cache.
+-- Files are fetched one at a time to stay under Starfall's limit of 3 concurrent requests.
+local running
+local function runSha(sha)
+    if running then return end
+    running = sha
+    local queue = {}
+    for path, remote in pairs(GH.includes or {}) do queue[#queue + 1] = {path, remote} end
+    local function fetch(remote, cb)
+        http.get(string.format(RAW, GH.owner, GH.repo, sha, remote), function(body, _, _, code)
+            if code ~= 200 then print("[updater] fetch failed: " .. remote .. " HTTP " .. tostring(code)) return end
+            cb(body)
+        end, function(reason) print("[updater] fetch failed: " .. remote .. " " .. tostring(reason)) end)
+    end
+    local function nextFile()
+        local item = table.remove(queue)
+        if item then
+            fetch(item[2], function(body) sources[item[1]] = body nextFile() end)
+            return
+        end
+        fetch(GH.path, function(body)
+            local fn, err = loadstring(body, "github:" .. GH.path)
+            if not fn then print("[updater] compile error: " .. errText(err)) return end
+            local ok, rerr = pcall(fn)
+            if not ok then print("[updater] runtime error: " .. errText(rerr)) end
+        end)
+    end
+    nextFile()
+end
+
+if SERVER then
+    local api = string.format("https://api.github.com/repos/%s/%s/commits/%s", GH.owner, GH.repo, GH.branch)
+    local offered
+
+    local function latest(cb, fail)
+        http.get(api, function(body, _, _, code)
+            if code ~= 200 then if fail then fail("HTTP " .. tostring(code)) end return end
+            local ok, t = pcall(json.decode, body)
+            if ok and type(t) == "table" and type(t.sha) == "string" then
+                cb(t.sha, type(t.commit) == "table" and t.commit.message or "")
+            elseif fail then fail("bad reply") end
+        end, fail)
+    end
+
+    local function sendSha(target)
+        net.start("gh_sha") net.writeString(running) net.send(target)
+    end
+
+    -- Without the commits API (blocked by the URL whitelist or rate limited) it still runs, from the branch head.
+    latest(function(sha)
+        runSha(sha)
+        sendSha()
+    end, function(reason)
+        print("[updater] GitHub API unavailable (" .. tostring(reason) .. "); running " .. GH.branch .. " without update checks")
+        runSha(GH.branch)
+        sendSha()
+    end)
+
+    -- Each client says hello once its receivers exist; loaded by a bootstrap, that can be after ClientInitialized.
+    local function greet(ply)
+        if running then sendSha(ply) end
+        if ply == owner() then enableHud(ply, true) end
+    end
+    hook.add("ClientInitialized", "gh_init", greet)
+    net.receive("gh_hello", function(_, ply) greet(ply) end)
+
+    timer.create("gh_poll", GH.poll, 0, function()
+        latest(function(sha, msg)
+            if not running or sha == running or sha == offered then return end
+            offered = sha
+            net.start("gh_upd")
+            net.writeString(sha:sub(1, 7))
+            net.writeString((msg:match("^[^\n]*") or ""):sub(1, 44))
+            net.send(owner())
+        end)
+    end)
+
+    net.receive("gh_apply", function(_, ply)
+        if ply ~= owner() or not offered then return end
+        net.start("gh_restart") net.send()
+        restart()
+    end)
+    return
+end
+
+net.receive("gh_sha", function() runSha(net.readString()) end)
+net.receive("gh_restart", function() pcall(restart) end)
+net.start("gh_hello") net.send()
+
+if player() ~= owner() then return end
+
+local font = render.createFont("Roboto", 22, 600, true)
+local fontSmall = render.createFont("Roboto", 17, 400, true)
+local C = {bg = Color(24, 26, 30, 235), edge = Color(70, 76, 86), text = Color(232, 234, 238), sub = Color(160, 166, 176),
+    btn = Color(52, 120, 220), btnHot = Color(72, 140, 240), alt = Color(52, 56, 64), altHot = Color(68, 72, 82)}
+local W, H = 420, 136
+local pop, cursor = nil, false
+local bx, by, b1, b2 = 0, 0, {}, {}
+
+local function setCursor(on)
+    if cursor == on then return end
+    cursor = on
+    pcall(input.enableCursor, on)
+end
+
+local function close()
+    pop = nil
+    setCursor(false)
+end
+
+local function inside(r, x, y) return x >= r[1] and y >= r[2] and x <= r[1] + r[3] and y <= r[2] + r[4] end
+
+net.receive("gh_upd", function()
+    pop = {sha = net.readString(), msg = net.readString()}
+    setCursor(true)
+end)
+
+hook.add("drawhud", "gh_popup", function()
+    if not pop then return end
+    local sw, sh = render.getResolution()
+    bx, by = math.floor((sw - W) / 2), math.floor(sh * 0.22)
+    b1[1], b1[2], b1[3], b1[4] = bx + W - 212, by + H - 52, 100, 36
+    b2[1], b2[2], b2[3], b2[4] = bx + W - 104, by + H - 52, 88, 36
+    local mx, my = input.getCursorPos()
+
+    render.setColor(C.bg) render.drawRect(bx, by, W, H)
+    render.setColor(C.edge) render.drawRectOutline(bx, by, W, H, 1)
+    render.setFont(font) render.setColor(C.text)
+    render.drawSimpleText(bx + 18, by + 16, "Update available")
+    render.setFont(fontSmall) render.setColor(C.sub)
+    render.drawSimpleText(bx + 18, by + 46, pop.sha .. "  " .. pop.msg)
+
+    render.setColor(inside(b1, mx, my) and C.btnHot or C.btn) render.drawRect(b1[1], b1[2], b1[3], b1[4])
+    render.setColor(inside(b2, mx, my) and C.altHot or C.alt) render.drawRect(b2[1], b2[2], b2[3], b2[4])
+    render.setColor(C.text)
+    render.drawSimpleText(b1[1] + b1[3] / 2, b1[2] + b1[4] / 2, "Update", 1, 1)
+    render.drawSimpleText(b2[1] + b2[3] / 2, b2[2] + b2[4] / 2, "Later", 1, 1)
+end)
+
+hook.add("inputPressed", "gh_click", function(key)
+    if not pop or key ~= MOUSE.MOUSE1 then return end
+    local mx, my = input.getCursorPos()
+    if inside(b1, mx, my) then
+        net.start("gh_apply") net.send()
+        close()
+    elseif inside(b2, mx, my) then
+        close()
+    end
+end)
+
+hook.add("Removed", "gh_cursor", close)
