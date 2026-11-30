@@ -49,7 +49,12 @@ local function packBundle(b)
     local function add(name, src) out[#out + 1] = name .. "\n" .. #src .. "\n" .. src end
     add("main", b.main)
     if b.loader then add("loader", b.loader) end
-    for path, src in pairs(b.files) do add(path, src) end
+    -- Clients never run server-realm files, so those stay on the server. The marker is split so the
+    -- preprocessor does not read it as this file's own realm directive.
+    local serverOnly = "--" .. "@server"
+    for path, src in pairs(b.files) do
+        if not src:sub(1, 400):find(serverOnly, 1, true) then add(path, src) end
+    end
     return table.concat(out)
 end
 
@@ -91,32 +96,33 @@ if SERVER then
     end
 
     -- Pinning raw fetches to a commit SHA keeps every file from the same commit despite raw's CDN cache.
-    -- Files are fetched one at a time to stay under Starfall's limit of 3 concurrent requests.
+    -- Up to 3 files download at once, Starfall's limit on concurrent requests.
     local function runSha(sha)
         running = sha
+        local t0 = timer.systime()
         local bundle = {files = {}, loader = GH_LOADER_SRC}
-        local queue = {}
+        local queue = {{"main", GH.path}}
         for path, remote in pairs(GH.includes or {}) do queue[#queue + 1] = {path, remote} end
-        local function fetch(remote, cb)
-            http.get(string.format(RAW, GH.owner, GH.repo, sha, remote), function(body, _, _, code)
-                if code ~= 200 then print("[updater] fetch failed: " .. remote .. " HTTP " .. tostring(code)) return end
-                cb(body)
-            end, function(reason) print("[updater] fetch failed: " .. remote .. " " .. tostring(reason)) end)
+        local left, failed = #queue, false
+        local function done(item, body)
+            if item[1] == "main" then bundle.main = body else bundle.files[item[1]] = body end
+            left = left - 1
+            if left > 0 then return end
+            packed = packBundle(bundle)
+            print(string.format("[updater] downloaded in %.1fs; %d KB to send each player", timer.systime() - t0, #packed / 1024))
+            run(bundle)
+            flush()
         end
         local function nextFile()
             local item = table.remove(queue)
-            if item then
-                fetch(item[2], function(body) bundle.files[item[1]] = body nextFile() end)
-                return
-            end
-            fetch(GH.path, function(body)
-                bundle.main = body
-                packed = packBundle(bundle)
-                run(bundle)
-                flush()
-            end)
+            if not item or failed then return end
+            http.get(string.format(RAW, GH.owner, GH.repo, sha, item[2]), function(body, _, _, code)
+                if code ~= 200 then failed = true print("[updater] fetch failed: " .. item[2] .. " HTTP " .. tostring(code)) return end
+                done(item, body)
+                nextFile()
+            end, function(reason) failed = true print("[updater] fetch failed: " .. item[2] .. " " .. tostring(reason)) end)
         end
-        nextFile()
+        for _ = 1, 3 do nextFile() end
     end
 
     -- Without the commits API (blocked by the URL whitelist or rate limited) it still runs, from the branch head.
@@ -176,7 +182,7 @@ else
     end)
     local function hello() net.start("gh_hello") net.send() end
     hello()
-    timer.create("gh_hello", 3, 0, hello)
+    timer.create("gh_hello", 1, 0, hello)
 end
 
 if player() ~= owner() then return end
