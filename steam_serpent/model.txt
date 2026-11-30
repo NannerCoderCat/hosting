@@ -283,30 +283,39 @@ local function blade(pts, ws, ts, wd, col)
     loft(rings, col)
 end
 
--- A flat convex plate through pts, th thick along n.
-local function plate(pts, n, th, col)
-    local c = Vector()
-    for _, p in ipairs(pts) do c = c + p end
-    c = c / #pts
-    local h = n * (th * 0.5)
-    for i = 2, #pts - 1 do
-        face(pts[1] + h, pts[i] + h, pts[i + 1] + h, pts[i + 1] + h, c, col)
-        face(pts[1] - h, pts[i] - h, pts[i + 1] - h, pts[i + 1] - h, c, col)
-    end
-    for i = 1, #pts do
-        local a, b = pts[i], pts[i % #pts + 1]
-        face(a + h, b + h, b - h, a - h, c, col)
-    end
-end
-
--- Flat triangular teeth straight down from an edge, one per span of xs, the plating continued past the edge.
--- at(x) is the edge point, out(xa, xb) the outward normal, depth(x) the tooth length; root sinks into the shell.
-local function serrate(xs, at, out, depth, root, col)
+-- Sabre-profile blade teeth hanging from an edge, one per span of xs, hooked back toward lower x: a long convex
+-- cutting edge in front, a concave back edge. Each is a flat iron body with steel bevels ground down to a sharp
+-- edge all round. at(x) is the edge point, out(xa, xb) the outward normal, depth(x) the tooth length.
+local PROFILE = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 0.95, 0.32 }, { 0.78, 0.66 }, { 0.45, 0.9 }, { 0.06, 1 },
+    { 0.16, 0.62 }, { 0.07, 0.3 }, { 0, 0 } }
+local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol)
     for i = 1, #xs - 1 do
         local xa, xb = xs[i], xs[i + 1]
         local pa, pb = at(xa), at(xb)
-        local tip = at((xa + xb) * 0.5) - UZ * depth((xa + xb) * 0.5)
-        plate({ pa + UZ * root, pb + UZ * root, pb, tip, pa }, out(xa, xb), 0.8, col)
+        local n, along = out(xa, xb), (pb - pa)
+        local d = depth((xa + xb) * 0.5)
+        local outline, c = {}, Vector()
+        for k, q in ipairs(PROFILE) do
+            local p = pa + along * q[1] - UZ * (q[2] < 0 and q[2] * root or q[2] * d)
+            outline[k] = p
+            c = c + p
+        end
+        c = c / #outline
+        -- The bevel is a band about 1.3 wide, narrower where the tooth thins toward its tip.
+        local inner = {}
+        for k, p in ipairs(outline) do
+            local toC = c - p
+            inner[k] = p + toC:getNormalized() * math.min(toC:getLength() * 0.45, 1.3)
+        end
+        local h = n * (th * 0.5)
+        for k = 1, #outline do
+            local k2 = k % #outline + 1
+            face(c + h, inner[k] + h, inner[k2] + h, inner[k2] + h, c, col)
+            face(c - h, inner[k] - h, inner[k2] - h, inner[k2] - h, c, col)
+            face(inner[k] + h, inner[k2] + h, outline[k2], outline[k], c, edgeCol)
+            face(inner[k] - h, inner[k2] - h, outline[k2], outline[k], c, edgeCol)
+        end
+        if boltCol then rivet(pa + along * 0.5 - UZ * (d * 0.14) + n * (th * 0.5), n, 0.75, boltCol) end
     end
 end
 
@@ -475,17 +484,15 @@ local function buildHead()
         band(lug, (eye - lug):getNormalized(), 1.2, 1.5, 0.6, 0.5, 8, K.brass)
         tube(mid, eye, 0.7, 0.7, 6, K.steelLight, false, false)
         sphere(eye, 1.3, 8, K.brass)
-        -- Fangs cut into the skull's own plating: flat teeth straight down from its lower edge, flush with it, over
-        -- the outside of the jaw. Three big ones behind the fang, a finer row from the fang to the nose.
-        local lip = function(x) local r = sample(SKULL, x) return Vector(x, sy * (r[6] - 0.35), r[7]) end
+        -- Blade teeth straight down from the skull's lower edge, flush with it, closing over the outside of the jaw.
+        local lip = function(x) local r = sample(SKULL, x) return Vector(x, sy * (r[6] - 0.2), r[7]) end
         local lipOut = function(xa, xb)
             local a, b = sample(SKULL, xa), sample(SKULL, xb)
             local along = Vector(xb - xa, sy * (b[6] - a[6]), 0):getNormalized()
             return Vector(-along.y, along.x, 0) * sy * (along.x > 0 and 1 or -1)
         end
-        serrate({ 0, 12.5, 25, 37.5 }, lip, lipOut, function() return 9 end, 1.5, K.iron)
-        serrate({ 51, 56.5, 62 }, lip, lipOut, function() return 5 end, 1.5, K.iron)
-        serrate({ 62, 67, 72, 76.5, 81, 85, 89 }, lip, lipOut, function(x) return 5 - 2.5 * (x - 62) / 27 end, 1.2, K.brass)
+        serrate({ 2, 12, 21.5, 30.5, 39, 47, 54.5, 61.5, 68, 74, 79.5, 84.5, 89 }, lip, lipOut,
+            function(x) return 11 - 7 * math.max(x - 10, 0) / 79 end, 1.5, 1.6, K.iron, K.steelLight, K.brassDark)
     end
     -- Stacks behind the cab, raked back.
     local sdir = Vector(-0.42, 0, 0.9):getNormalized()
