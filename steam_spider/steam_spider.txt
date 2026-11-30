@@ -22,4 +22,4 @@ else
     require("ai/steam_spider/client.txt")
 end
 
-if SERVER then print("[Steam Spider] update test 3: the popup update worked") end
+if SERVER then print("[Steam Spider] update test 4: restarted in place") end
