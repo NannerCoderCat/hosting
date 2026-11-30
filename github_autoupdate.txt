@@ -72,16 +72,18 @@ if SERVER then
         end, fail)
     end
 
-    -- Streams go out one per player, retried while Starfall's 16 concurrent write streams are busy.
+    -- One uncompressed stream per tick: compressing a few hundred KB in net.send, or sending to everyone in
+    -- the tick the script starts, exceeds the CPU quota.
+    local function sendOne()
+        local ply = next(waiting)
+        if not ply then timer.remove("gh_flush") return end
+        if not isValid(ply) then waiting[ply] = nil return end
+        if not net.canWriteStream() then return end
+        waiting[ply], sent[ply] = nil, true
+        net.start("gh_bundle") net.writeStream(packed, false) net.send(ply)
+    end
     local function flush()
-        for ply in pairs(waiting) do
-            if not isValid(ply) then waiting[ply] = nil
-            elseif net.canWriteStream() then
-                waiting[ply], sent[ply] = nil, true
-                net.start("gh_bundle") net.writeStream(packed) net.send(ply)
-            end
-        end
-        if next(waiting) then timer.create("gh_flush", 0.5, 1, flush) end
+        if packed and not timer.exists("gh_flush") then timer.create("gh_flush", 0.25, 0, sendOne) end
     end
 
     -- Pinning raw fetches to a commit SHA keeps every file from the same commit despite raw's CDN cache.
@@ -127,7 +129,7 @@ if SERVER then
         if sent[ply] or waiting[ply] then return end
         if ply == owner() then pcall(enableHud, ply, true) end
         waiting[ply] = true
-        if packed then flush() end
+        flush()
     end)
     hook.add("PlayerDisconnected", "gh_forget", function(ply) sent[ply], waiting[ply] = nil, nil end)
 
