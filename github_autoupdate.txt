@@ -109,6 +109,8 @@ if SERVER then
     net.receive("gh_apply", function(_, ply)
         if ply ~= owner() or not offered then return end
         net.start("gh_restart") net.send()
+        -- A hosted script may parent the chip to its own hologram, which the restart removes along with its children.
+        pcall(function() if isValid(chip():getParent()) then chip():setParent() end end)
         restart()
     end)
     return
