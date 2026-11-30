@@ -283,6 +283,36 @@ local function blade(pts, ws, ts, wd, col)
     loft(rings, col)
 end
 
+-- A flat convex plate through pts, th thick along n.
+local function plate(pts, n, th, col)
+    local c = Vector()
+    for _, p in ipairs(pts) do c = c + p end
+    c = c / #pts
+    local h = n * (th * 0.5)
+    for i = 2, #pts - 1 do
+        face(pts[1] + h, pts[i] + h, pts[i + 1] + h, pts[i + 1] + h, c, col)
+        face(pts[1] - h, pts[i] - h, pts[i + 1] - h, pts[i + 1] - h, c, col)
+    end
+    for i = 1, #pts do
+        local a, b = pts[i], pts[i % #pts + 1]
+        face(a + h, b + h, b - h, a - h, c, col)
+    end
+end
+
+-- A serrated blade: one hooked tooth per span of xs, raked back toward lower x. at(x) gives the edge point the
+-- teeth hang from, out its outward normal, dir +1 for teeth pointing up or -1 for down, depth(x) the tooth length.
+local function serrate(xs, at, out, dir, depth, root, col, boltCol)
+    for i = 1, #xs - 1 do
+        local xa, xb = xs[i], xs[i + 1]
+        local pa, pb = at(xa), at(xb)
+        local n = out(xa, xb)
+        local d = depth(xa)
+        local tip = at(xa + (xb - xa) * 0.12) + UZ * (dir * d) + n * 0.6
+        plate({ pa - UZ * (dir * root), pb - UZ * (dir * root), pb + UZ * (dir * 1.5), tip, pa + UZ * (dir * 1.5) }, n, 0.8, col)
+        if boltCol then bolt((pa + pb) * 0.5 - UZ * (dir * root * 0.35) + n * 0.4, n, 0.75, 0.4, boltCol) end
+    end
+end
+
 -- A point on the skull's side plates: u runs 0 at the widest line to 1 at the top edge on the upper plate, and
 -- down to -1 at the underside edge on the lower one. sideFrame adds the plate's normal, forward and upward.
 local function sidePoint(x, sy, u)
@@ -431,7 +461,6 @@ local function buildHead()
         box(p + pn * 1, pa, pu, pn, 2.2, 0.7, 0.4, K.soot)
     end
     -- Each fang is a raked steel blade swinging on a brass pivot drum, braced by a steam ram from the snout.
-    -- The teeth are saw blades bolted along a steel rail under the skull's lower edge.
     for _, sy in ipairs({ -1, 1 }) do
         local y = sy * 17.6
         tube(Vector(45, sy * 13.5, 3.5), Vector(45, sy * 21, 3.5), 3.4, 3.4, 10, K.gold, true, true)
@@ -449,17 +478,16 @@ local function buildHead()
         band(lug, (eye - lug):getNormalized(), 1.2, 1.5, 0.6, 0.5, 8, K.brass)
         tube(mid, eye, 0.7, 0.7, 6, K.steelLight, false, false)
         sphere(eye, 1.3, 8, K.brass)
-        for _, group in ipairs({ { 86, 77, 68, 59 }, { 32, 23, 14 } }) do
-            local prev
-            for _, x in ipairs(group) do
-                local r = sample(SKULL, x)
-                local root = Vector(x, sy * (r[6] + 0.4), r[7] + 0.4)
-                blade({ root, root + Vector(-1.6, 0, -6.5) }, { 2.4, 0.15 }, { 0.9, 0.2 }, UX, K.steelLight)
-                if prev then beam(prev, root, 0.7, K.steel) end
-                bolt(root + UY * (sy * 0.9), UY * sy, 0.7, 0.4, K.brassDark)
-                prev = root
-            end
-        end
+        -- A serrated steel curtain down each side of the skull's lower edge, hooked back toward the throat.
+        -- The jaw tucks inside that edge with its sides sloping in, so the teeth close down over its outside.
+        serrate({ 2, 12, 21.5, 30.5, 39, 47, 54.5, 61.5, 68, 74, 79.5, 84.5, 89 },
+            function(x) local r = sample(SKULL, x) return Vector(x, sy * (r[6] + 0.7), r[7]) end,
+            function(xa, xb)
+                local a, b = sample(SKULL, xa), sample(SKULL, xb)
+                local along = Vector(xb - xa, sy * (b[6] - a[6]), 0):getNormalized()
+                return Vector(-along.y, along.x, 0) * sy * (along.x > 0 and 1 or -1)
+            end,
+            -1, function(x) return 10.5 - 6.5 * math.max(x - 10, 0) / 79 end, 2.5, K.steelLight, K.brassDark)
     end
     -- Stacks behind the cab, raked back.
     local sdir = Vector(-0.42, 0, 0.9):getNormalized()
@@ -502,13 +530,16 @@ local function buildHead()
     for i, r in ipairs(JAWS) do jaw[i] = jawRing(r) end
     loft(jaw, K.iron)
     loft({ jawRing(sample(JAWS, 95), 0.8), jawRing(JAWS[5], 0.8), jawRing(JAWS[6], 0.8, 119.2) }, K.brass)
-    for i = 0, 5 do
-        local t = 100 - i * 10
-        local r = sample(JAWS, t)
-        for _, sy in ipairs({ -1, 1 }) do
-            local y = sy * r[2] * 0.75
-            blade({ Vector(t, y, r[3] - 0.5), Vector(t + 1.4, y, r[3] + 5.5) }, { 2.2, 0.15 }, { 0.9, 0.2 }, UX, K.steelLight)
-        end
+    -- A matching serrated row along the jaw's top, raked back, meeting the skull's curtain when it bites.
+    for _, sy in ipairs({ -1, 1 }) do
+        serrate({ 34, 44, 53, 61.5, 69.5, 77, 84, 90.5, 96.5, 102, 107 },
+            function(t) local r = sample(JAWS, t) return Vector(t, sy * r[2] * 0.78, r[3]) end,
+            function(ta, tb)
+                local a, b = sample(JAWS, ta), sample(JAWS, tb)
+                local along = Vector(tb - ta, sy * (b[2] - a[2]) * 0.78, 0):getNormalized()
+                return Vector(-along.y, along.x, 0) * sy * (along.x > 0 and 1 or -1)
+            end,
+            1, function(t) return 6.5 - 3.5 * (t - 34) / 73 end, 2, K.steelLight)
     end
     for _, sy in ipairs({ -1, 1 }) do
         for t = 12, 84, 12 do
