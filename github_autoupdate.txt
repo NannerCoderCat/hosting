@@ -27,6 +27,28 @@ require = function(path, ...)
     return loaded[path]
 end
 
+-- The bundle is "name\nlength\n" headers each followed by that many bytes of source.
+local function unpackBundle(data)
+    local b, i = {files = {}}, 1
+    while data and i <= #data do
+        local name, len, start = data:match("^([^\n]*)\n(%d+)\n()", i)
+        if not name then return nil end
+        local src = data:sub(start, start + tonumber(len) - 1)
+        if name == "main" or name == "loader" then b[name] = src else b.files[name] = src end
+        i = start + tonumber(len)
+    end
+    return b.main and b or nil
+end
+
+local function packBundle(b)
+    local out = {}
+    local function add(name, src) out[#out + 1] = name .. "\n" .. #src .. "\n" .. src end
+    add("main", b.main)
+    if b.loader then add("loader", b.loader) end
+    for path, src in pairs(b.files) do add(path, src) end
+    return table.concat(out)
+end
+
 local function run(bundle)
     for path, src in pairs(bundle.files) do sources[path] = src end
     local fn, err = loadstring(bundle.main, "github:" .. GH.path)
@@ -83,7 +105,7 @@ if SERVER then
             end
             fetch(GH.path, function(body)
                 bundle.main = body
-                packed = json.encode(bundle)
+                packed = packBundle(bundle)
                 run(bundle)
                 flush()
             end)
@@ -142,8 +164,8 @@ else
     net.receive("gh_bundle", function()
         timer.remove("gh_hello")
         net.readStream(function(data)
-            local ok, bundle = pcall(json.decode, data or "")
-            if ok and type(bundle) == "table" and bundle.main then run(bundle) else print("[updater] code transfer failed") end
+            local bundle = unpackBundle(data)
+            if bundle then run(bundle) else print("[updater] code transfer failed") end
         end)
     end)
     local function hello() net.start("gh_hello") net.send() end
