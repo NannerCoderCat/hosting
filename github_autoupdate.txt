@@ -81,17 +81,25 @@ if SERVER then
         end, fail)
     end
 
-    -- One stream per tick, never compressed by net.send: that compresses per player inside the quota.
-    local function sendOne()
-        local ply = next(waiting)
-        if not ply then timer.remove("gh_flush") return end
-        if not isValid(ply) then waiting[ply] = nil return end
-        if not net.canWriteStream() then return end
-        waiting[ply], sent[ply] = nil, true
-        net.start("gh_bundle") net.writeBool(packedZ) net.writeStream(packed, false) net.send(ply)
+    -- Everyone waiting shares one stream. Starfall allows 16 open streams and each stays open until all its
+    -- recipients finish or 30s pass, so one stream per player stalled the queue behind slow or blocking players.
+    -- Never compressed by net.send, which would compress again inside the quota.
+    local function sendBatch()
+        local list = {}
+        for ply in pairs(waiting) do
+            if isValid(ply) then list[#list + 1] = ply end
+            waiting[ply] = nil
+        end
+        if #list == 0 then timer.remove("gh_flush") return end
+        if not net.canWriteStream() then
+            for _, ply in ipairs(list) do waiting[ply] = true end
+            return
+        end
+        for _, ply in ipairs(list) do sent[ply] = true end
+        net.start("gh_bundle") net.writeBool(packedZ) net.writeStream(packed, false) net.send(list)
     end
     local function flush()
-        if packed and not timer.exists("gh_flush") then timer.create("gh_flush", 0.25, 0, sendOne) end
+        if packed and not timer.exists("gh_flush") then timer.create("gh_flush", 0.25, 0, sendBatch) end
     end
 
     -- Pinning raw fetches to a commit SHA keeps every file from the same commit despite raw's CDN cache.
