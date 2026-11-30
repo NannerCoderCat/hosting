@@ -97,6 +97,8 @@ if SERVER then
         latest(function(sha, msg)
             if not running or sha == running or sha == offered then return end
             offered = sha
+            -- The hosted script may have switched the owner's HUD off, which would hide the popup.
+            pcall(enableHud, owner(), true)
             net.start("gh_upd")
             net.writeString(sha:sub(1, 7))
             net.writeString((msg:match("^[^\n]*") or ""):sub(1, 44))
@@ -167,7 +169,8 @@ hook.add("drawhud", "gh_popup", function()
 end)
 
 hook.add("inputPressed", "gh_click", function(key)
-    if not pop or key ~= MOUSE.MOUSE1 then return end
+    -- The button rects are laid out in drawhud, so there is nothing to click until it has drawn once.
+    if not pop or key ~= MOUSE.MOUSE1 or not b1[1] then return end
     local mx, my = input.getCursorPos()
     if inside(b1, mx, my) then
         net.start("gh_apply") net.send()
