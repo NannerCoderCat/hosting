@@ -5,6 +5,8 @@
 -- AI generated (Claude). Runs a script from GitHub and offers the owner a restart when a new commit lands.
 -- A bootstrap chip can set the global GH_CONFIG before running this file. Its includes map each path the
 -- remote script passes to require() onto a file in the repo; those are fetched first and served from memory.
+-- Only the server downloads: other players' clients refuse http.get from chips they do not own, so the
+-- server streams them the code instead.
 
 local GH = GH_CONFIG or {owner = "YourUser", repo = "YourRepo", branch = "main", path = "script.txt", poll = 180}
 GH.poll = GH.poll or 180
@@ -13,53 +15,30 @@ local RAW = "https://raw.githubusercontent.com/%s/%s/%s/%s"
 local function errText(e) return type(e) == "table" and e.message or tostring(e) end
 
 local sources, loaded, realRequire = {}, {}, require
-if GH.includes then
-    require = function(path, ...)
-        local src = sources[path]
-        if not src then return realRequire(path, ...) end
-        if loaded[path] == nil then
-            local fn, err = loadstring(src, "github:" .. GH.includes[path])
-            if not fn then error(errText(err)) end
-            local r = fn(...)
-            loaded[path] = r == nil and true or r
-        end
-        return loaded[path]
+require = function(path, ...)
+    local src = sources[path]
+    if not src then return realRequire(path, ...) end
+    if loaded[path] == nil then
+        local fn, err = loadstring(src, "github:" .. path)
+        if not fn then error(errText(err)) end
+        local r = fn(...)
+        loaded[path] = r == nil and true or r
     end
+    return loaded[path]
 end
 
--- Pinning raw fetches to a commit SHA keeps every realm on identical code despite raw's CDN cache.
--- Files are fetched one at a time to stay under Starfall's limit of 3 concurrent requests.
-local running
-local function runSha(sha)
-    if running then return end
-    running = sha
-    local queue = {}
-    for path, remote in pairs(GH.includes or {}) do queue[#queue + 1] = {path, remote} end
-    local function fetch(remote, cb)
-        http.get(string.format(RAW, GH.owner, GH.repo, sha, remote), function(body, _, _, code)
-            if code ~= 200 then print("[updater] fetch failed: " .. remote .. " HTTP " .. tostring(code)) return end
-            cb(body)
-        end, function(reason) print("[updater] fetch failed: " .. remote .. " " .. tostring(reason)) end)
-    end
-    local function nextFile()
-        local item = table.remove(queue)
-        if item then
-            fetch(item[2], function(body) sources[item[1]] = body nextFile() end)
-            return
-        end
-        fetch(GH.path, function(body)
-            local fn, err = loadstring(body, "github:" .. GH.path)
-            if not fn then print("[updater] compile error: " .. errText(err)) return end
-            local ok, rerr = pcall(fn)
-            if not ok then print("[updater] runtime error: " .. errText(rerr)) end
-        end)
-    end
-    nextFile()
+local function run(bundle)
+    for path, src in pairs(bundle.files) do sources[path] = src end
+    local fn, err = loadstring(bundle.main, "github:" .. GH.path)
+    if not fn then print("[updater] compile error: " .. errText(err)) return end
+    local ok, rerr = pcall(fn)
+    if not ok then print("[updater] runtime error: " .. errText(rerr)) end
 end
 
 if SERVER then
     local api = string.format("https://api.github.com/repos/%s/%s/commits/%s", GH.owner, GH.repo, GH.branch)
-    local offered
+    local running, offered, packed
+    local waiting, sent = {}, {}
 
     local function latest(cb, fail)
         http.get(api, function(body, _, _, code)
@@ -71,28 +50,64 @@ if SERVER then
         end, fail)
     end
 
-    local function sendSha(target)
-        net.start("gh_sha") net.writeString(running) net.send(target)
+    -- Streams go out one per player, retried while Starfall's 16 concurrent write streams are busy.
+    local function flush()
+        for ply in pairs(waiting) do
+            if not isValid(ply) then waiting[ply] = nil
+            elseif net.canWriteStream() then
+                waiting[ply], sent[ply] = nil, true
+                net.start("gh_bundle") net.writeStream(packed) net.send(ply)
+            end
+        end
+        if next(waiting) then timer.create("gh_flush", 0.5, 1, flush) end
+    end
+
+    -- Pinning raw fetches to a commit SHA keeps every file from the same commit despite raw's CDN cache.
+    -- Files are fetched one at a time to stay under Starfall's limit of 3 concurrent requests.
+    local function runSha(sha)
+        running = sha
+        local bundle = {files = {}, loader = GH_LOADER_SRC}
+        local queue = {}
+        for path, remote in pairs(GH.includes or {}) do queue[#queue + 1] = {path, remote} end
+        local function fetch(remote, cb)
+            http.get(string.format(RAW, GH.owner, GH.repo, sha, remote), function(body, _, _, code)
+                if code ~= 200 then print("[updater] fetch failed: " .. remote .. " HTTP " .. tostring(code)) return end
+                cb(body)
+            end, function(reason) print("[updater] fetch failed: " .. remote .. " " .. tostring(reason)) end)
+        end
+        local function nextFile()
+            local item = table.remove(queue)
+            if item then
+                fetch(item[2], function(body) bundle.files[item[1]] = body nextFile() end)
+                return
+            end
+            fetch(GH.path, function(body)
+                bundle.main = body
+                packed = json.encode(bundle)
+                run(bundle)
+                flush()
+            end)
+        end
+        nextFile()
     end
 
     -- Without the commits API (blocked by the URL whitelist or rate limited) it still runs, from the branch head.
     latest(function(sha)
         print("[updater] running " .. GH.path .. " at " .. sha:sub(1, 7))
         runSha(sha)
-        sendSha()
     end, function(reason)
         print("[updater] GitHub API unavailable (" .. tostring(reason) .. "); running " .. GH.branch .. " without update checks")
         runSha(GH.branch)
-        sendSha()
     end)
 
-    -- Each client says hello once its receivers exist; loaded by a bootstrap, that can be after ClientInitialized.
-    local function greet(ply)
-        if running then sendSha(ply) end
-        if ply == owner() then enableHud(ply, true) end
-    end
-    hook.add("ClientInitialized", "gh_init", greet)
-    net.receive("gh_hello", function(_, ply) greet(ply) end)
+    -- Clients repeat their hello until the code arrives, since the server may still be downloading.
+    net.receive("gh_hello", function(_, ply)
+        if sent[ply] or waiting[ply] then return end
+        if ply == owner() then pcall(enableHud, ply, true) end
+        waiting[ply] = true
+        if packed then flush() end
+    end)
+    hook.add("PlayerDisconnected", "gh_forget", function(ply) sent[ply], waiting[ply] = nil, nil end)
 
     timer.create("gh_poll", GH.poll, 0, function()
         latest(function(sha, msg)
@@ -118,9 +133,23 @@ if SERVER then
     return
 end
 
-net.receive("gh_sha", function() runSha(net.readString()) end)
 net.receive("gh_restart", function() pcall(restart) end)
-net.start("gh_hello") net.send()
+
+-- A bootstrap has already received the code and passes it in; run standalone, the loader asks for it itself.
+if GH_BUNDLE then
+    run(GH_BUNDLE)
+else
+    net.receive("gh_bundle", function()
+        timer.remove("gh_hello")
+        net.readStream(function(data)
+            local ok, bundle = pcall(json.decode, data or "")
+            if ok and type(bundle) == "table" and bundle.main then run(bundle) else print("[updater] code transfer failed") end
+        end)
+    end)
+    local function hello() net.start("gh_hello") net.send() end
+    hello()
+    timer.create("gh_hello", 3, 0, hello)
+end
 
 if player() ~= owner() then return end
 
