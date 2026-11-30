@@ -77,6 +77,7 @@ if SERVER then
 
     -- Without the commits API (blocked by the URL whitelist or rate limited) it still runs, from the branch head.
     latest(function(sha)
+        print("[updater] running " .. GH.path .. " at " .. sha:sub(1, 7))
         runSha(sha)
         sendSha()
     end, function(reason)
@@ -110,7 +111,8 @@ if SERVER then
         if ply ~= owner() or not offered then return end
         net.start("gh_restart") net.send()
         -- A hosted script may parent the chip to its own hologram, which the restart removes along with its children.
-        pcall(function() if isValid(chip():getParent()) then chip():setParent() end end)
+        local ok, err = pcall(function() if isValid(chip():getParent()) then chip():setParent() end end)
+        print("[updater] restarting on " .. offered:sub(1, 7) .. (ok and "" or "; unparent failed: " .. errText(err)))
         restart()
     end)
     return
