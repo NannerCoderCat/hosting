@@ -1,0 +1,41 @@
+--@name Steam Serpent Shared
+--@author Tyler and Claude
+--@shared
+
+-- AI generated script (Claude). Settings and helpers both realms of ai/steam_serpent.txt use; tune the machine here.
+
+-- Master volume for every sound the serpent makes: 1 is full, 0.5 half, 0 silent.
+local VOLUME = 1
+
+local CFG = {
+    RIDE = 32, WALK = 300, SPRINT = 680, TURN = math.rad(200), GRAVITY = 600, PROBE = 150, SPRING = 420,
+    -- How high the head rears off the surface in each state.
+    LIFT_MOVE = 16, LIFT_IDLE = 70, LIFT_STALK = 100, LIFT_REAR = 210, LIFT_COIL = 230,
+    ARM_TIME = 1.6, POWER_UP = 2, HISS_COOLDOWN = 1.2,
+    -- Bite: rear back (WIND), then strike REACH along the aim, hurting everything within RADIUS of that point.
+    BITE_WIND = 0.4, BITE_REACH = 330, BITE_RADIUS = 120, BITE_COOLDOWN = 2,
+    -- Tail whip: the blow lands WHIP_HIT into the swing, along the last third of the body.
+    WHIP_TIME = 0.55, WHIP_HIT = 0.25, WHIP_RADIUS = 170, WHIP_COOLDOWN = 3,
+    -- Coil: the locked target must be within COIL_RANGE; it is squeezed for COIL_TIME, then crushed.
+    COIL_RANGE = 520, COIL_TIME = 4, COIL_COOLDOWN = 10,
+    JET_CHARGE = 0.25,
+    -- How many times a second the server steps the motion; viewers interpolate it.
+    SIM_RATE = 30,
+    -- Walk on props as well as the world, and on the map's invisible boundaries.
+    WALK_PROPS = true, CLIMB_BOUNDS = true,
+}
+local SURF = bit.bor(CFG.WALK_PROPS and MASK.SOLID or MASK.SOLID_BRUSHONLY, CFG.CLIMB_BOUNDS and CONTENTS.PLAYERCLIP or 0)
+-- Never ground: living things. `own` is the machine's own parts and rider, which the trace must pass through.
+local function groundFilter(own)
+    return function(e)
+        -- Client-only entities (death ragdolls, for one) arrive as nil; they are never ground.
+        if not e or not e:isValid() then return false end
+        for _, o in ipairs(own) do if e == o then return false end end
+        return not (e:isPlayer() or e:isNPC() or e:isNextBot())
+    end
+end
+local function solidHit(tr) return tr.Hit and (CFG.CLIMB_BOUNDS or not tr.HitSky) end
+local FLAG = { AIR = 1, LAMPS = 2, SPRINT = 4, LOW = 8, MANNED = 16, ATTACK = 32, JET = 64, COIL = 128 }
+local FX_KIND = { HISS = 1, SPRING = 2, WIND = 3, BITE = 4, WHIP = 5, HIT = 6, COIL = 7, CRUSH = 8 }
+
+return { VOLUME = VOLUME, CFG = CFG, SURF = SURF, groundFilter = groundFilter, solidHit = solidHit, FLAG = FLAG, FX_KIND = FX_KIND }

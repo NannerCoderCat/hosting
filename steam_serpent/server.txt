@@ -1,0 +1,592 @@
+--@name Steam Serpent Server
+--@author Tyler and Claude
+--@server
+--@include ai/steam_serpent/shared.txt
+
+-- AI generated script (Claude). Server part of ai/steam_serpent.txt; spawn that file, not this one.
+
+local S = require("ai/steam_serpent/shared.txt")
+local VOLUME, CFG, SURF, groundFilter, solidHit, FLAG = S.VOLUME, S.CFG, S.SURF, S.groundFilter, S.solidHit, S.FLAG
+local FX_KIND = S.FX_KIND
+
+---------------------------------------------------------------- server
+
+local Seat = { model = "models/nova/airboat_seat.mdl", offset = Vector(-34, 0, 20), angle = Angle(0, -90, 0) }
+local HULL_MIN, HULL_MAX = Vector(-24, -24, -24), Vector(24, 24, 24)
+local WORLD_UP = Vector(0, 0, 1)
+local HIDDEN = Color(255, 255, 255, 0)
+
+-- A hologram carries everything: clients interpolate it between ticks, which they do not do for a
+-- frozen prop that is repositioned every tick.
+local chassis = chip()
+local carrier = hologram.create(chassis:getPos(), chassis:getAngles(), "models/holograms/cube.mdl")
+carrier:setColor(HIDDEN)
+local seat = prop.createSeat(chassis:localToWorld(Seat.offset), chassis:localToWorldAngles(Seat.angle), Seat.model, true)
+chassis:setFrozen(true)
+chassis:setParent(carrier)
+seat:setFrozen(true)
+seat:setParent(carrier)
+seat:setLocalPos(Seat.offset)
+seat:setLocalAngles(Seat.angle)
+seat:setColor(HIDDEN)
+seat:setThirdPersonMode(false)
+
+local SV = {
+    pos = chassis:getPos() + chassis:getUp() * 20, up = chassis:getUp(), fwd = chassis:getForward(), vel = Vector(),
+    home = chassis:getPos() + chassis:getUp() * 20, air = false, airT = 0, height = CFG.RIDE, aim = chassis:getForward(), aimT = 0,
+    lamps = false, sprint = false, low = false, flags = -1, last = timer.curtime(), idle = false, idleT = 0, live = false, powerT = 0,
+    filter = { chassis, seat, carrier }, nHit = 0, spin = 0, hissT = 0, landT = 0, hello = {}, lift = 0, liftSent = -1, seatLift = 0,
+    attack = false, armT = 0, modeT = 0, jet = false, jetT = 0, jetStart = 0, biteReady = 0, whipReady = 0, whipSide = true,
+    coilReady = 0, lockT = 0, lockReqT = 0, hitFxT = 0, trail = {},
+    probeT = 0, shownPos = Vector(), shownFwd = Vector(), shownUp = Vector(),
+}
+SV.ground = groundFilter(SV.filter)
+local HP, HN, HW = {}, {}, {}
+
+local function flags()
+    return (SV.air and FLAG.AIR or 0) + (SV.lamps and FLAG.LAMPS or 0) + (SV.sprint and FLAG.SPRINT or 0)
+        + (SV.low and FLAG.LOW or 0) + (SV.live and FLAG.MANNED or 0) + (SV.attack and FLAG.ATTACK or 0)
+        + (SV.jet and FLAG.JET or 0) + (SV.coil and FLAG.COIL or 0)
+end
+
+local function sendState(target)
+    net.start("sserp_state")
+    net.writeUInt(flags(), 8)
+    net.send(target)
+end
+
+local function sendFX(kind, at)
+    net.start("sserp_fx")
+    net.writeUInt(kind, 4)
+    if at then net.writeVector(at) end
+    net.send()
+end
+
+local function headPos() return SV.pos + SV.up * SV.lift end
+
+-- Living things and loose props are fair game; the rider, the machine and the owner's own props are not.
+local function isTarget(e)
+    if not isValid(e) or e == SV.driver or e == chassis or e == seat or e == carrier then return false end
+    if e:isPlayer() then return e:isAlive() end
+    if e:isNPC() or e:isNextBot() then return true end
+    return e:getClass() == "prop_physics" and e:getOwner() ~= owner()
+end
+
+local function errText(err)
+    if type(err) == "table" then return tostring(err.message or err.msg or "unknown error") end
+    return tostring(err)
+end
+
+-- Staff owners hurt through staff.applyDamage, which also carries knockback; anyone else falls back to
+-- Entity:applyDamage. If both are refused the owner is told once, with the server's reason.
+local function damage(e, amount, dmgType, pos, force)
+    local attacker = isValid(SV.driver) and SV.driver or owner()
+    if staff and staff.applyDamage and pcall(staff.applyDamage, e, amount, attacker, chip(), dmgType, pos, force) then return true end
+    local ok, err = pcall(e.applyDamage, e, amount, attacker, chip(), dmgType, pos)
+    if ok then return true end
+    if not SV.warned then
+        SV.warned = true
+        print("Steam Serpent: the server refused attack damage, so attacks are visual only: " .. errText(err))
+    end
+    return false
+end
+
+local function visible(from, e)
+    return not trace.line(from, e:obbCenterW(), SV.filter, MASK.SOLID_BRUSHONLY).Hit
+end
+
+local function hitFX(at, now)
+    if now < SV.hitFxT then return end
+    SV.hitFxT = now + 0.25
+    sendFX(FX_KIND.HIT, at)
+end
+
+-- Hurts everything in a sphere, harder toward its centre. A victim's position is read before the damage,
+-- because a killing blow removes it.
+local function blast(centre, radius, low, high, dmgType, push, now)
+    for _, e in ipairs(find.inSphere(centre, radius, isTarget)) do
+        local at = e:obbCenterW()
+        if visible(centre, e) then
+            local off = at - centre
+            local fall = 1 - math.min(off:getLength() / radius, 1)
+            if damage(e, low + (high - low) * fall, dmgType, at, push(off, fall)) then hitFX(at, now) end
+        end
+    end
+end
+
+local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
+
+local function flatten(v, up, fallback)
+    local f = v - up * v:dot(up)
+    local len = f:getLength()
+    if len < 0.01 then return fallback end
+    return f / len
+end
+
+---------------------------------------------------------------- movement
+
+-- Only the ledge-wrap ray may report a surface the head is behind; for any other ray that is the far
+-- side of an edge just crested, and following it drags the head back over.
+local function cast(a, b, weight, wrap)
+    local tr = trace.line(a, b, SV.ground, SURF)
+    if not solidHit(tr) or tr.StartSolid then return end
+    if not wrap and (SV.pos - tr.HitPos):dot(tr.HitNormal) < -4 then return end
+    local k = SV.nHit + 1
+    SV.nHit = k
+    local near = 1 - tr.Fraction
+    HP[k], HN[k], HW[k] = tr.HitPos, tr.HitNormal, weight * (near * near + 0.05)
+end
+
+-- Rays under the head, toward its four sides, along the direction of travel and back around a ledge. A
+-- surface it is being driven into outweighs the floor by far, so the head keeps rolling up onto a wall.
+local function probe(now, moveDir, speed, pressing)
+    local pos, up, fwd = SV.pos, SV.up, SV.fwd
+    local left = up:cross(fwd)
+    local reach = SV.height * 2 + 60
+    SV.nHit = 0
+    cast(pos, pos - up * reach, 1)
+    cast(pos, pos + (fwd * 0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (fwd * -0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (left * 0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (left * -0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    if moveDir then
+        cast(pos, pos + moveDir * (SV.height + 45 + speed * 0.06), pressing and 5 or 1.5)
+        local over = pos + moveDir * 90 - up * (SV.height + 50)
+        cast(over, over - moveDir * 160, 1.2, true)
+    end
+    if now < SV.landT then cast(pos, pos - SV.landN * (reach * 1.5), 2.5, true) end
+end
+
+-- Turns v by the rotation that carries unit vector a onto unit vector b.
+local function carry(v, a, b)
+    local axis = a:cross(b)
+    local s = axis:getLength()
+    if s < 0.00001 then return v end
+    local k, c = axis / s, a:dot(b)
+    return v * c + k:cross(v) * s + k * (k:dot(v) * (1 - c))
+end
+
+local function ground(now, dt, ix, iy, sprint)
+    local up, fwd = SV.up, SV.fwd
+    local aim = flatten(SV.aim, up, fwd)
+    local wish = aim * ix + aim:cross(up) * iy
+    local wl = wish:getLength()
+    local target, spin = Vector(), 0
+    local left = up:cross(fwd)
+    if wl > 0.01 then
+        local top = (sprint and CFG.SPRINT or CFG.WALK) * (ix < 0 and 0.6 or 1)
+        target = wish * (top / wl)
+    end
+    -- On the move it turns toward the camera; in attack mode it also squares up to the aim when still. It
+    -- holds its heading through a bite's wind-up and while coiled.
+    if (wl > 0.01 or (SV.attack and SV.live)) and not SV.biteAt and not SV.coil and now >= SV.armT then
+        spin = math.clamp(math.atan2(aim:dot(left), aim:dot(fwd)) * 7, -CFG.TURN, CFG.TURN)
+    end
+    SV.spin = SV.spin + (spin - SV.spin) * math.min(dt * 10, 1)
+    local turn = SV.spin * dt
+    fwd = (fwd * math.cos(turn) + left * math.sin(turn)):getNormalized()
+    local vel = SV.vel + (target - SV.vel) * (1 - math.exp(-(wl > 0.01 and 4.5 or 6) * dt))
+    local speed = vel:getLength()
+    local pos = SV.pos + vel * dt
+    SV.pos, SV.fwd = pos, fwd
+
+    -- Still and settled, the surface cannot have changed under it, so it is only re-checked twice a second.
+    if wl < 0.01 and speed < 0.5 and math.abs(SV.spin) < 0.001 and now < SV.probeT then
+        SV.vel = Vector()
+        return
+    end
+    SV.probeT = now + 0.5
+
+    -- Probe along where it is being driven, not only where it is moving, so pressing into a wall climbs it.
+    local heading = (wl > 0.01 and wish / wl) or (speed > 15 and vel / speed) or nil
+    probe(now, heading, speed, wl > 0.01)
+    local n = SV.nHit
+    if n == 0 then
+        SV.air, SV.airT, SV.vel = true, now, vel
+        return
+    end
+    local sum, best = Vector(), 1
+    for i = 1, n do
+        sum = sum + HN[i] * HW[i]
+        if HW[i] > HW[best] then best = i end
+    end
+    local sl = sum:getLength()
+    if sl > 0.05 then
+        local blended = up + (sum / sl - up) * math.min(dt * 8, 1)
+        if blended:getLengthSqr() > 0.01 then
+            -- Heading and momentum turn with the surface, so climbing a wall carries on over the top.
+            blended = blended:getNormalized()
+            vel, fwd = carry(vel, up, blended), carry(fwd, up, blended)
+            up = blended
+        end
+    end
+    -- Hold ride height off the dominant surface; anything else only pushes the head clear when close.
+    local h, clear = SV.height, SV.height * 0.6
+    local bn = HN[best]
+    local need = clear + (h - clear) * math.clamp(bn:dot(up), 0, 1)
+    pos = pos + bn * ((need - (pos - HP[best]):dot(bn)) * math.min(dt * 10, 1))
+    local worst, wn = 0, nil
+    for i = 1, n do
+        local off = pos - HP[i]
+        local dist = off:dot(HN[i])
+        if i ~= best and dist > 0 and off:getLengthSqr() < h * h then
+            local v = clear + (h - clear) * math.clamp(HN[i]:dot(up), 0, 1) - dist
+            if v > worst then worst, wn = v, HN[i] end
+        end
+    end
+    if wn then
+        pos = pos + wn * (worst * math.min(dt * 12, 1))
+        local into = vel:dot(wn)
+        if into < 0 then vel = vel - wn * into end
+    end
+    local kept = vel - up * vel:dot(up)
+    local kl = kept:getLength()
+    SV.vel = kl > 1 and kept * (math.min(speed, vel:getLength()) / kl) or kept
+    SV.pos, SV.up, SV.fwd = pos, up, flatten(fwd, up, flatten(SV.fwd, up, up:cross(WORLD_UP):getNormalized()))
+end
+
+local function airborne(now, dt)
+    local vel = SV.vel - WORLD_UP * (CFG.GRAVITY * dt)
+    local to = SV.pos + vel * dt
+    local tr = trace.hull(SV.pos, to, HULL_MIN, HULL_MAX, SV.ground, SURF)
+    if tr.StartSolid then
+        -- Embedded in geometry: climb out, and let the airborne timeout send it home if that fails.
+        SV.pos, vel = SV.pos + WORLD_UP * 10, Vector()
+    elseif solidHit(tr) then
+        local n = tr.HitNormal
+        SV.pos, SV.air, SV.landN, SV.landT = tr.HitPos, false, n, now + 0.5
+        vel = (vel - n * vel:dot(n)) * 0.6
+    else
+        SV.pos = to
+    end
+    SV.vel = vel
+    local up = SV.up + (WORLD_UP - SV.up) * math.min(dt * 2.5, 1) + SV.fwd * 0.002
+    SV.up = up:getNormalized()
+    SV.fwd = flatten(SV.fwd, SV.up, SV.up:cross(WORLD_UP):getNormalized())
+    if now - SV.airT > 8 or SV.pos.z < -15000 then
+        SV.pos, SV.vel, SV.up, SV.airT = SV.home, Vector(), WORLD_UP, now
+        SV.fwd = flatten(SV.fwd, WORLD_UP, Vector(1, 0, 0))
+    end
+end
+
+---------------------------------------------------------------- driver
+
+local function key(a, b)
+    return (SV.driver:keyDown(a) and 1 or 0) - (SV.driver:keyDown(b) and 1 or 0)
+end
+
+local function sendLock(target)
+    if not isValid(SV.driver) then return end
+    net.start("sserp_lock")
+    net.writeBool(target ~= nil)
+    if target then net.writeEntity(target) end
+    net.send(SV.driver)
+end
+
+local function setLock(e)
+    if e == SV.lock then return end
+    SV.lock = e
+    sendLock(e)
+end
+
+local function endCoil(now, crush)
+    local c = SV.coil
+    if not c then return end
+    SV.coil = nil
+    if crush and isValid(c.ent) then
+        local at = c.ent:obbCenterW()
+        damage(c.ent, 70, DAMAGE.CRUSH, at, (WORLD_UP + SV.fwd * 0.6) * 30000)
+        sendFX(FX_KIND.CRUSH, at)
+    end
+end
+
+local function setAttack(on, now)
+    if SV.attack == on then return end
+    SV.attack = on
+    if on then
+        SV.armT = now + CFG.ARM_TIME
+        SV.modeT = SV.armT
+    else
+        SV.jet, SV.biteAt, SV.whipAt = false, nil, nil
+        endCoil(now, false)
+        setLock(nil)
+    end
+end
+
+-- The seat is the only way aboard: the chip connects the rider's HUD itself on entry and drops it on exit.
+local function setDriver(ply)
+    local old = SV.driver
+    if old == ply then return end
+    if isValid(old) then pcall(enableHud, old, false) end
+    SV.driver = ply
+    local f = { chassis, seat, carrier }
+    if isValid(ply) then f[#f + 1] = ply end
+    SV.filter, SV.ground = f, groundFilter(f)
+    if ply then
+        SV.aim, SV.aimT, SV.idle, SV.idleT = SV.fwd, 0, false, 0
+        pcall(enableHud, ply, true)
+    else
+        setAttack(false, timer.curtime())
+    end
+end
+
+-- A frozen, parented seat keeps its physics object where it spawned, and that is what E-to-enter traces
+-- against; carrying it along keeps the seat enterable wherever the serpent goes.
+local function syncSeat()
+    local phys = seat:getPhysicsObject()
+    if phys and phys:isValid() then
+        phys:setPos(seat:getPos())
+        phys:setAngles(seat:getAngles())
+    end
+end
+
+---------------------------------------------------------------- attacks
+
+local function spit(now)
+    local src = headPos() + SV.fwd * 80
+    local dir = SV.aim
+    for _, e in ipairs(find.inCone(src, dir, 480, 0.92, isTarget)) do
+        local at = e:obbCenterW()
+        if visible(src, e) and damage(e, 8, DAMAGE.BURN, at, (dir + SV.up * 0.25) * 12000) then hitFX(at, now) end
+    end
+end
+
+-- The bite lands REACH along the aim from the reared head, or on whatever solid thing is in the way.
+local function bite(now)
+    local from = headPos()
+    local dir = SV.aim
+    if dir:dot(SV.fwd) < 0.2 then dir = SV.fwd end
+    local tr = trace.line(from, from + dir * CFG.BITE_REACH, SV.filter, MASK.SOLID_BRUSHONLY)
+    local centre = tr.Hit and tr.HitPos - dir * 20 or from + dir * CFG.BITE_REACH
+    blast(centre, CFG.BITE_RADIUS, 40, 95, DAMAGE.SLASH, function(off, fall)
+        return (dir * 0.9 + SV.up * 0.5 + off:getNormalized() * 0.3) * (12000 + 24000 * fall)
+    end, now)
+    sendFX(FX_KIND.BITE, centre)
+end
+
+-- The whip strikes along the last third of the body, throwing everything outward from it.
+local function whip(now)
+    local tr = SV.trail
+    local n = #tr
+    for i = math.max(n - 7, 1), n, 2 do
+        local c = tr[i]
+        blast(c, CFG.WHIP_RADIUS, 20, 55, DAMAGE.CLUB, function(off, fall)
+            local out = off - SV.up * off:dot(SV.up)
+            return (out:getNormalized() + SV.up * 0.6) * (14000 + 26000 * fall)
+        end, now)
+    end
+end
+
+local function lockValid(e)
+    return isValid(e) and isTarget(e) and (e:isPlayer() or e:isNPC() or e:isNextBot())
+        and e:obbCenterW():getDistanceSqr(SV.pos) < 2700 * 2700 and visible(headPos(), e)
+end
+
+---------------------------------------------------------------- tick
+
+hook.add("tick", "sserp_move", function()
+    if not chassis:isValid() or not carrier:isValid() or not seat:isValid() then return end
+    local now = timer.curtime()
+    if now - SV.last < 1 / CFG.SIM_RATE - 0.001 then return end
+    local dt = math.min(now - SV.last, 0.05)
+    SV.last = now
+    if dt <= 0 then return end
+    if SV.driver and (not SV.driver:isValid() or SV.driver:getVehicle() ~= seat) then setDriver(nil) end
+    local live = SV.driver ~= nil
+    if live ~= SV.live then SV.live, SV.powerT = live, now end
+    if not live and SV.idle then return end
+    local booting = live and now - SV.powerT < CFG.POWER_UP
+    local armed = SV.attack and now >= SV.armT
+
+    local ix, iy, sprint, low = 0, 0, false, false
+    if SV.driver then
+        ix, iy = key(IN_KEY.FORWARD, IN_KEY.BACK), key(IN_KEY.MOVERIGHT, IN_KEY.MOVELEFT)
+        sprint, low = SV.driver:keyDown(IN_KEY.SPEED), SV.driver:keyDown(IN_KEY.DUCK)
+        if now - SV.aimT > 0.4 then SV.aim = SV.fwd end
+    end
+    if booting or (SV.attack and not armed) or SV.biteAt or SV.coil then ix, iy, sprint = 0, 0, false end
+    SV.sprint, SV.low = sprint and (ix ~= 0 or iy ~= 0), low
+
+    -- The head rears when it has reason to look down on something, and drops to run.
+    local speed = SV.vel:getLength()
+    local want = 0
+    if live and not booting then
+        if SV.coil then want = CFG.LIFT_COIL
+        elseif low then want = 0
+        elseif SV.biteAt then want = CFG.LIFT_REAR * 0.7
+        elseif SV.attack then want = speed < 60 and CFG.LIFT_REAR or CFG.LIFT_STALK
+        else want = speed < 40 and CFG.LIFT_IDLE or CFG.LIFT_MOVE end
+    end
+    if not SV.coil then want = want * math.clamp((SV.up.z - 0.45) / 0.35, 0, 1) end
+    SV.lift = SV.lift + (want - SV.lift) * math.min(dt * 3.2, 1)
+
+    local wasAir = SV.air
+    if SV.air then airborne(now, dt) else ground(now, dt, ix, iy, sprint) end
+    if wasAir and not SV.air then SV.probeT = 0 end
+
+    local jetting = armed and SV.driver ~= nil and not SV.air and not SV.biteAt and not SV.coil and SV.driver:keyDown(IN_KEY.ATTACK)
+    if jetting and not SV.jet then SV.jetStart = now end
+    SV.jet = jetting
+    if SV.jet and now >= SV.jetT and now - SV.jetStart >= CFG.JET_CHARGE then
+        SV.jetT = now + 0.1
+        spit(now)
+    end
+    if SV.biteAt and now >= SV.biteAt then
+        SV.biteAt = nil
+        bite(now)
+    end
+    if SV.whipAt and now >= SV.whipAt then
+        SV.whipAt = nil
+        whip(now)
+    end
+    -- Coiled: it squeezes twice a second, and lets go if the prey dies, gets away or the hold runs out.
+    local c = SV.coil
+    if c then
+        if not lockValid(c.ent) or c.ent:getPos():getDistanceSqr(SV.pos) > (CFG.COIL_RANGE * 1.5) ^ 2 then
+            endCoil(now, false)
+        elseif now - c.t0 >= CFG.COIL_TIME then
+            endCoil(now, true)
+        elseif now >= c.nextT then
+            c.nextT = now + 0.5
+            local at = c.ent:obbCenterW()
+            if damage(c.ent, 12, DAMAGE.CRUSH, at, Vector()) then hitFX(at, now) end
+        end
+    end
+    if now >= SV.lockT then
+        SV.lockT = now + 1
+        if SV.lock and not (SV.attack and SV.driver and lockValid(SV.lock)) then setLock(nil) end
+    end
+
+    -- A coarse record of where the body lies: a point of the head's path every 40 units, 24 back.
+    local tr = SV.trail
+    if not tr[1] or tr[1]:getDistanceSqr(SV.pos) > 40 * 40 then
+        table.insert(tr, 1, SV.pos)
+        if #tr > 24 then tr[#tr] = nil end
+    end
+
+    -- The carrier stays on the ground point and only the seat rises with the rear, so every client knows
+    -- exactly where the body starts; they ease the rear themselves from its target.
+    local moved = SV.pos:getDistanceSqr(SV.shownPos) > 0.0001 or SV.fwd:dot(SV.shownFwd) < 0.9999999 or SV.up:dot(SV.shownUp) < 0.9999999
+    if moved then
+        SV.shownPos, SV.shownFwd, SV.shownUp = SV.pos, SV.fwd, SV.up
+        carrier:setPos(SV.pos)
+        carrier:setAngles(SV.fwd:getAngleEx(SV.up))
+    end
+    local lifted = math.abs(SV.lift - SV.seatLift) > 0.05
+    if lifted then
+        SV.seatLift = SV.lift
+        seat:setLocalPos(Seat.offset + Vector(0, 0, SV.lift))
+    end
+    if moved or lifted then syncSeat() end
+    if want ~= SV.liftSent then
+        SV.liftSent = want
+        net.start("sserp_lift")
+        net.writeFloat(want)
+        net.send()
+    end
+
+    if not live and not SV.air and speed < 3 and SV.lift < 1 then
+        SV.idleT = SV.idleT + dt
+        if SV.idleT > 1.5 then SV.idle = true end
+    else
+        SV.idleT = 0
+    end
+    local f = flags()
+    if f ~= SV.flags then
+        SV.flags = f
+        sendState()
+    end
+end)
+
+hook.add("PlayerEnteredVehicle", "sserp_enter", function(ply, vehicle)
+    if vehicle == seat then setDriver(ply) end
+end)
+
+hook.add("PlayerLeaveVehicle", "sserp_leave", function(ply, vehicle)
+    if vehicle == seat and ply == SV.driver then setDriver(nil) end
+end)
+
+hook.add("PlayerDisconnected", "sserp_gone", function(ply)
+    if ply == SV.driver then setDriver(nil) end
+    SV.hello[ply] = nil
+end)
+
+hook.add("KeyPress", "sserp_keys", function(ply, button)
+    if ply ~= SV.driver then return end
+    local now = timer.curtime()
+    local armed = SV.attack and now >= SV.armT
+    if (SV.attack and not armed) or now - SV.powerT < CFG.POWER_UP or SV.coil then return end
+    if button == IN_KEY.JUMP and not SV.air then
+        if armed then
+            if now >= SV.whipReady and not SV.biteAt then
+                SV.whipReady, SV.whipAt, SV.whipSide = now + CFG.WHIP_COOLDOWN, now + CFG.WHIP_HIT, not SV.whipSide
+                net.start("sserp_fx")
+                net.writeUInt(FX_KIND.WHIP, 4)
+                net.writeBool(SV.whipSide)
+                net.send()
+            end
+        else
+            SV.vel = SV.vel + SV.up * 200 + SV.fwd * CFG.SPRING
+            SV.air, SV.airT = true, now
+            sendFX(FX_KIND.SPRING)
+        end
+    elseif button == IN_KEY.RELOAD then
+        SV.lamps = not SV.lamps
+    elseif button == IN_KEY.ATTACK and not SV.attack and now >= SV.hissT then
+        SV.hissT = now + CFG.HISS_COOLDOWN
+        sendFX(FX_KIND.HISS)
+    elseif button == IN_KEY.ATTACK2 and armed and not SV.air and not SV.biteAt and now >= SV.biteReady then
+        SV.biteAt, SV.biteReady = now + CFG.BITE_WIND, now + CFG.BITE_COOLDOWN
+        sendFX(FX_KIND.WIND)
+    end
+end)
+
+net.receive("sserp_mode", function(_, ply)
+    local now = timer.curtime()
+    if ply ~= SV.driver or now < SV.modeT or now - SV.powerT < CFG.POWER_UP or SV.coil then return end
+    SV.modeT = now + 0.4
+    setAttack(not SV.attack, now)
+end)
+
+-- Coil and crush: the rider asks; it starts only on a valid lock within range, with the coil recharged.
+net.receive("sserp_coil", function(_, ply)
+    local now = timer.curtime()
+    if ply ~= SV.driver or not SV.attack or now < SV.armT or SV.coil or SV.air or SV.biteAt or now < SV.coilReady then return end
+    local e = SV.lock
+    if not lockValid(e) or e:getPos():getDistanceSqr(SV.pos) > CFG.COIL_RANGE ^ 2 then return end
+    SV.coilReady = now + CFG.COIL_COOLDOWN
+    SV.coil = { ent = e, t0 = now, nextT = now + 0.5 }
+    SV.jet = false
+    net.start("sserp_fx")
+    net.writeUInt(FX_KIND.COIL, 4)
+    net.writeEntity(e)
+    net.send()
+end)
+
+net.receive("sserp_lockreq", function(len, ply)
+    local now = timer.curtime()
+    if ply ~= SV.driver or not SV.attack or SV.coil or now < SV.lockReqT or len > 64 then return end
+    SV.lockReqT = now + 0.1
+    local e = net.readBool() and net.readEntity() or nil
+    if e and not lockValid(e) then return end
+    setLock(e)
+end)
+
+net.receive("sserp_aim", function(len, ply)
+    if ply ~= SV.driver or len ~= 96 then return end
+    local x, y, z = net.readFloat(), net.readFloat(), net.readFloat()
+    if not (finite(x) and finite(y) and finite(z)) then return end
+    local lenSqr = x * x + y * y + z * z
+    if lenSqr < 0.25 or lenSqr > 4 then return end
+    SV.aim, SV.aimT = Vector(x, y, z) / math.sqrt(lenSqr), timer.curtime()
+end)
+
+net.receive("sserp_hello", function(_, ply)
+    local now = timer.curtime()
+    if (SV.hello[ply] or 0) > now then return end
+    SV.hello[ply] = now + 1
+    sendState(ply)
+    net.start("sserp_lift")
+    net.writeFloat(math.max(SV.liftSent, 0))
+    net.send(ply)
+end)

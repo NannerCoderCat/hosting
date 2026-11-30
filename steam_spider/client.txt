@@ -1,0 +1,2542 @@
+--@name Steam Spider Client
+--@author Tyler and Claude
+--@client
+--@include ai/steam_spider/shared.txt
+--@include ai/steam_spider/model.txt
+
+-- AI generated script (Claude). Client part of ai/steam_spider.txt; spawn that file, not this one.
+
+local S = require("ai/steam_spider/shared.txt")
+local VOLUME, CFG, SURF, groundFilter, solidHit, FLAG = S.VOLUME, S.CFG, S.SURF, S.groundFilter, S.solidHit, S.FLAG
+local FX_KIND, cannonDir = S.FX_KIND, S.cannonDir
+
+local Model = require("ai/steam_spider/model.txt")
+
+local CUBE = "models/holograms/cube.mdl"
+-- A hologram draws its custom mesh yawed +90, so body-fixed meshes cancel it.
+local MESH_ANG = Angle(0, -90, 0)
+local LEG = { COXA = 30, FEMUR = 130, TIBIA = 170, FEMUR_LUG = 45.5, TIBIA_LUG = 42.5, LUG_RISE = 12, REACH = 310 }
+local REST = { { 175, 150 }, { 50, 205 }, { -85, 170 } }
+local SND = {
+    engine = "ambient/levels/labs/machine_moving_loop4.wav",
+    step = { "physics/metal/metal_solid_impact_soft1.wav", "physics/metal/metal_solid_impact_soft2.wav",
+        "physics/metal/metal_box_impact_soft1.wav" },
+    whistleURL = "https://raw.githubusercontent.com/NannerCoderCat/hosting/refs/heads/main/whistle.mp3",
+    chugURL = "https://raw.githubusercontent.com/NannerCoderCat/hosting/refs/heads/main/chug.mp3",
+    whistle = { "ambient/alarms/train_horn2.wav", "ambient/alarms/razortrain_horn1.wav", "ambient/machines/steam_release_2.wav" },
+    roar = { "npc/strider/striderx_alert4.wav", "npc/strider/striderx_alert2.wav", "ambient/alarms/klaxon1.wav" },
+    slam = { "physics/concrete/boulder_impact_hard4.wav", "physics/concrete/boulder_impact_hard1.wav" },
+    quake = { "ambient/explosions/explode_9.wav", "ambient/machines/thumper_hit.wav" },
+    -- The attack-mode growl: a beast's snarl pitched far down into a mechanical groan, never an explosion.
+    growl = { "npc/antlion_guard/angry1.wav", "npc/antlion_guard/angry2.wav", "ambient/machines/thumper_startup1.wav" },
+    bite = { "physics/metal/metal_box_impact_hard3.wav", "physics/metal/metal_solid_impact_hard5.wav" },
+    jet = "ambient/gas/steam2.wav",
+    rumble = "ambient/machines/turbine_loop_2.wav",
+    boom = { "ambient/explosions/explode_4.wav", "ambient/explosions/explode_1.wav" },
+    thud = { "weapons/mortar/mortar_fire1.wav", "ambient/explosions/explode_9.wav" },
+    blast = { "ambient/explosions/explode_9.wav", "ambient/explosions/explode_3.wav" },
+    incoming = { "weapons/mortar/mortar_shell_incomming1.wav" },
+    pop = { "ambient/explosions/explode_7.wav", "ambient/explosions/explode_5.wav", "physics/metal/metal_solid_impact_hard1.wav" },
+    beat = { "ambient/machines/thumper_hit.wav", "physics/metal/metal_barrel_impact_hard7.wav" },
+    hit = { "physics/flesh/flesh_squishy_impact_hard4.wav", "physics/metal/metal_solid_impact_bullet2.wav" },
+    klaxon = { "ambient/alarms/klaxon1.wav", "ambient/alarms/apc_alarm_pass1.wav" },
+    vent = { "ambient/machines/steam_release_2.wav", "ambient/machines/steam_release_1.wav" },
+    clack = { "doors/heavy_metal_stop1.wav", "plats/rackstop1.wav" },
+    -- A heavy relay thunk for the lamps and eyes; the buzz is the arc lamp catching.
+    lightOn = { "buttons/lightswitch2.wav", "buttons/button1.wav" },
+    lightOff = { "buttons/lightswitch2.wav", "buttons/button10.wav" },
+    buzz = { "ambient/energy/spark1.wav", "ambient/energy/zap1.wav" },
+    snap = { "physics/metal/metal_solid_impact_hard1.wav", "physics/metal/metal_box_impact_hard2.wav" },
+    stoke = { "physics/concrete/rock_impact_hard1.wav", "physics/concrete/concrete_impact_hard1.wav" },
+}
+local HUD = {
+    plate = Color(22, 18, 14, 225), brass = Color(196, 152, 70), cream = Color(238, 226, 198), ember = Color(255, 150, 50),
+    big = render.createFont("Georgia", 30, 700, true), small = render.createFont("Georgia", 18, 500, true),
+    tag = render.createFont("Georgia", 13, 800, true), odo = render.createFont("Courier New", 20, 800, true),
+    brassHi = Color(236, 200, 116), brassLo = Color(128, 92, 38), brassDeep = Color(66, 44, 18),
+    iron = Color(30, 26, 22), face = Color(234, 222, 192), ink = Color(42, 30, 20), glass = Color(54, 40, 30),
+    amber = Color(255, 176, 64), green = Color(130, 225, 110), redZone = Color(170, 36, 26),
+    shine = Color(255, 240, 200, 70), charges = { 0, 0 },
+    -- Cannon echo reflections: { delay in seconds, volume }.
+    echoes = { { 0.16, 0.45 }, { 0.34, 0.24 }, { 0.55, 0.11 } }, soot = Color(62, 56, 54), steam = Color(226, 222, 214),
+    glare = Color(255, 6, 2), dust = Color(120, 104, 86), rock = Color(54, 46, 40), huntRed = Color(255, 22, 12), poolRed = Color(220, 18, 10),
+    -- Housing silhouette circles { x, y, radius }; positions are filled in per frame from the screen size.
+    housing = { { 0, 0, 104 }, { 0, 0, 64 }, { 0, 0, 64 }, { 0, 0, 58 }, { 0, 0, 58 } },
+    rage = Color(255, 52, 36), ragePlate = Color(46, 8, 6, 230),
+    keys = { "W A S D   Walk, relative to the camera", "Shift   Sprint", "Space   Leap", "Ctrl   Crouch",
+        "R   Headlamps", "Mouse 1   Whistle", "F   Attack mode", "Wheel   Zoom", "E   Get out" },
+    attackKeys = { "Mouse 1   Scalding steam jet (hold)", "Mouse 2   Ground slam", "Space   Pounce at the locked target",
+        "Middle mouse   Hold to aim cannon, release to fire", "W A S D   Stalk; it turns to face your aim",
+        "Aim at someone to lock on",
+        "F   Stand down" },
+    gunnerKeys = { "You ride the boiler saddle; the driver steers", "Mouse   Look around",
+        "Middle mouse   In attack mode, hold to aim the cannon, release to fire", "Wheel   Zoom", "E   Get out" },
+    stages = { { 0.4, "POWER TRANSFER" }, { 0.95, "PRESSURISING" }, { 1.5, "FORE BLADES" }, { 2.05, "MID BLADES" },
+        { 2.5, "AFT BLADES" }, { 2.75, "MANDIBLES" }, { 99, "THREAT DISPLAY" } },
+}
+
+local ST = { air = false, lamps = false, sprint = false, crouch = false, manned = false, attack = false, jet = false, sentry = false }
+-- Power sequence: when the manned flag last changed, one-shot cues fired, engine level, and what is lit.
+local PW = { t = -100, fired = {}, seen = false, eng = 0, eyes = nil, fire = nil, flickT = 0 }
+-- Attack-mode client state: slam timing, camera shake, cooldown readout, steam jet pacing.
+local AT = {
+    slamT = -100, slamReady = 0, shake = 0, nextJet = 0, cardT = -100, nextBeat = 0, nextEmber = 0,
+    modeT = -100, arming = false, fired = {}, clack = {}, red = false, bladesDone = false, seen = false,
+    jetOn = false, jetT = 0, jetKicked = false, nextBillow = 0,
+    cannonDeploy = 0, cannonT = -100, cannonFireT = -100, cannonReady = 0, cannonAim = nil, nextWisp = 0,
+    shell = nil, pops = {}, nextTrail = 0,
+    flashT = -100, flashAt = Vector(), nextGrowl = 0,
+}
+-- How far each retractable part sits inside its limb when stowed, in its parent's frame.
+-- Spikes stow back down their own rake, so they rise straight out of their ports; mesh X maps to the
+-- leg hologram's +Y, so the mesh rake (-0.35, 0, 1) is (0, -0.35, 1) here.
+local STOW = {
+    spikes = Vector(0, -0.35, 1):getNormalized() * -21, blades = Vector(0, 0, -17), teeth = { Vector(-9, 0, 2.5), Vector(9, 0, 2.5) },
+}
+local CL = {
+    ready = false, riding = false, mountT = 0, vel = Vector(), speed = 0, lastPos = chip():getPos(), lastFwd = chip():getForward(),
+    stepping = { [0] = 0, [1] = 0 }, groupGo = { [0] = -1, [1] = -1 }, holo = {}, gears = {}, gearSpin = 0,
+    nextAim = 0, nextHello = 0, nextSound = 0, nextSteam = 0, nextClank = 0, fovKick = 0, dirty = true, settleT = 0,
+    animT = 0, gov = 0, squareT = 0, hatchA = 0, coal = 1,
+}
+local Cam = { up = Vector(0, 0, 1), fwd = Vector(1, 0, 0), pitch = 18, dist = 420, pivot = chip():getPos() }
+-- The machine's pose as drawn: network updates replayed one update late, so motion between them is even.
+local P = { pos = chip():getPos(), F = chip():getForward(), R = chip():getRight(), U = chip():getUp(), buf = {}, gap = 0.015 }
+local function W(v) return P.pos + P.F * v.x - P.R * v.y + P.U * v.z end
+-- Sprung secondary motion: the body's bob and lean (radians), the boiler's swing, the mandibles.
+local RIG = {
+    bob = 0, bobV = 0, pitch = 0, pitchV = 0, roll = 0, rollV = 0, tailYaw = 0, tailYawV = 0, tailPitch = 0, tailPitchV = 0,
+    accF = 0, accR = 0, yawRate = 0, lastVel = Vector(), jawKick = 0, wasAir = false, surge = 0, surgeV = 0,
+}
+local FX = {}
+local LEGS = {}
+for row = 1, 3 do
+    for sy = 1, -1, -2 do
+        LEGS[#LEGS + 1] = {
+            hip = Vector(Model.hipX[row], sy * Model.hipY, 0), rest = Vector(REST[row][1], sy * REST[row][2], 0),
+            -- In attack mode the stance spreads wide and the front pair reaches forward.
+            rest0 = Vector(REST[row][1], sy * REST[row][2], 0),
+            restWide = Vector(REST[row][1] * 1.06 + (row == 1 and 18 or 0), sy * REST[row][2] * 1.14, 0),
+            sy = sy, row = row, group = (row + (sy > 0 and 0 or 1)) % 2, foot = Vector(), from = Vector(), to = Vector(),
+            stepping = false, t0 = 0, dur = 0.2, landT = 0,
+        }
+    end
+end
+for i, leg in ipairs(LEGS) do
+    leg.rd = Vector(leg.rest.x - leg.hip.x, leg.rest.y - leg.hip.y, 0):getNormalized()
+    leg.ra = math.atan2(leg.rd.y, leg.rd.x)
+    leg.ca = leg.ra
+    -- Neighbours: the legs either side on the same flank and the opposite leg of the same row.
+    leg.nb = { LEGS[i % 2 == 1 and i + 1 or i - 1] }
+    if LEGS[i - 2] then leg.nb[#leg.nb + 1] = LEGS[i - 2] end
+    if LEGS[i + 2] then leg.nb[#leg.nb + 1] = LEGS[i + 2] end
+end
+local LANE, REACH_MAX = 60, LEG.FEMUR + LEG.TIBIA - 12
+local FOOT_FILTER = groundFilter({ chip() })
+-- How far back toward the body a foot looks for ground, as fractions of its outward reach.
+local FOOT_SEARCH = { 0, 0.25, 0.45, 0.6 }
+
+pcall(setupPermissionRequest, { "hologram.create", "entities.setRenderProperty", "mesh", "material.create", "material.load",
+    "render.offscreen", "render.calcview", "render.hud", "input", "particle.create", "light.create", "sound.create",
+    "entities.emitSound", "bass.loadURL", "find" }, "Draw the steam spider, its steam and lamps, play its whistle, and give its rider the camera and gauges.", true)
+
+-- A part's chrome brass child is hidden and shown with it.
+local BRASS = {}
+local function hide(h, off)
+    h:setNoDraw(off)
+    local c = BRASS[h]
+    if c then c:setNoDraw(off) end
+end
+
+-- Eyes, lamp lenses and firebox swap between their normal and red meshes.
+local function setRed(red)
+    local H = CL.holo
+    if not H.glow or AT.red == red then return end
+    AT.red = red
+    local suffix = red and "Red" or ""
+    H.glow:setMesh(Model.meshes["glow" .. suffix])
+    H.lamps:setMesh(Model.meshes["lamps" .. suffix])
+    H.fire:setMesh(Model.meshes["fire" .. suffix])
+end
+
+local function applyLook()
+    if CL.holo.lamps then hide(CL.holo.lamps, PW.eyes == false or not (ST.lamps or ST.sentry or ST.attack or AT.red)) end
+    for _, leg in ipairs(LEGS) do leg.rest = ST.attack and leg.restWide or leg.rest0 end
+end
+
+local function applyFlags(f)
+    local wasAttack, wasManned, wasLamps = ST.attack, ST.manned, ST.lamps
+    ST.air, ST.lamps = bit.band(f, FLAG.AIR) ~= 0, bit.band(f, FLAG.LAMPS) ~= 0
+    ST.sprint, ST.crouch = bit.band(f, FLAG.SPRINT) ~= 0, bit.band(f, FLAG.CROUCH) ~= 0
+    ST.manned = bit.band(f, FLAG.MANNED) ~= 0
+    if PW.seen and ST.lamps ~= wasLamps and ST.manned then PW.lampClick = true end
+    if ST.manned ~= wasManned or not PW.seen then
+        -- A late joiner sees the settled state rather than a replay of the boot or shutdown.
+        PW.t, PW.fired, PW.seen = PW.seen and timer.curtime() or timer.curtime() - 10, {}, true
+    end
+    ST.attack, ST.jet = bit.band(f, FLAG.ATTACK) ~= 0, bit.band(f, FLAG.JET) ~= 0
+    ST.sentry = bit.band(f, FLAG.SENTRY) ~= 0
+    ST.clamp = bit.band(f, FLAG.CLAMP) ~= 0
+    ST.hatch = bit.band(f, FLAG.HATCH) ~= 0
+    if ST.attack ~= wasAttack or not AT.seen then
+        local now = timer.curtime()
+        -- A viewer who arrives mid-attack sees the finished state, not a replay of the transition.
+        AT.modeT = AT.seen and now or now - 10
+        AT.arming, AT.fired, AT.clack, AT.bladesDone, AT.cardT = ST.attack, {}, {}, false, now
+        AT.seen = true
+    end
+    applyLook()
+end
+
+---------------------------------------------------------------- effects
+
+-- Separate emitters for ambient steam, the jet and embers, since each caps its live particles
+-- (sf_particles_max, 100 by default) and the jet alone can fill one.
+local function newEmitter()
+    local ok, e = pcall(particle.create, chip():getPos(), false)
+    if not ok or not e then return nil end
+    e:setParticleCullRadius(600)
+    return e
+end
+
+local function setupFX()
+    if not FX.emitter and hasPermission("particle.create") and hasPermission("material.load", "particle/particle_smokegrenade") then
+        local ok, mat = pcall(material.load, "particle/particle_smokegrenade")
+        if ok and mat then
+            FX.smoke = mat
+            FX.emitter, FX.jetEmitter, FX.impact = newEmitter(), newEmitter(), newEmitter()
+        end
+    end
+    if not FX.embers and hasPermission("particle.create") and hasPermission("material.load", "sprites/light_glow02_add") then
+        local ok, mat = pcall(material.load, "sprites/light_glow02_add")
+        if ok and mat then FX.glow, FX.embers = mat, newEmitter() end
+    end
+    if not FX.engine and sound.exists(SND.engine) then
+        local ok, s = pcall(sound.create, chip(), SND.engine)
+        if ok and s then
+            FX.engine = s
+            s:setVolume(0)
+            s:play()
+        end
+    end
+    if not FX.whistle then
+        for _, path in ipairs(SND.whistle) do
+            if sound.exists(path) then FX.whistle = path break end
+        end
+    end
+    if FX.bass == nil and hasPermission("bass.loadURL", SND.whistleURL) then
+        FX.bass = false
+        pcall(bass.loadURL, SND.whistleURL, "3d noblock noplay", function(snd)
+            if snd and snd:isValid() then
+                snd:setFade(600, 12000)
+                FX.bass = snd
+            end
+        end)
+    end
+    if FX.chug == nil and hasPermission("bass.loadURL", SND.chugURL) then
+        FX.chug = false
+        pcall(bass.loadURL, SND.chugURL, "3d noblock noplay", function(snd)
+            if snd and snd:isValid() then
+                snd:setFade(500, 9000)
+                snd:setLooping(true)
+                snd:setVolume(0)
+                FX.chug, FX.chugVol, FX.chugOn = snd, 0, false
+            end
+        end)
+    end
+end
+
+-- Adds one particle if the emitter has room; a full emitter skips the puff instead of erroring.
+local function emit(e, mat, pos, size, endSize, alpha, life)
+    if not e or not e:isValid() or e:getParticlesLeft() <= 0 then return nil end
+    local ok, p = pcall(e.add, e, mat, pos, size, endSize, 0, 0, alpha, 0, life)
+    return ok and p or nil
+end
+
+local function ember(at, vel)
+    local p = emit(FX.embers, FX.glow, at, math.rand(3, 5), 0, 255, math.rand(0.8, 1.5))
+    if not p then return end
+    p:setVelocity(vel)
+    p:setGravity(Vector(0, 0, 40))
+    p:setAirResistance(30)
+    p:setColor(Color(255, math.random(40, 110), 20))
+    p:setLighting(false)
+end
+
+local function puff(pos, vel, size, life, alpha)
+    local p = emit(FX.emitter, FX.smoke, pos, size, size * 4, alpha, life)
+    if not p then return end
+    p:setVelocity(vel)
+    p:setAirResistance(40)
+    p:setGravity(Vector(0, 0, 30))
+    p:setRoll(math.rand(0, 6))
+    if ST.attack then p:setColor(HUD.soot) else p:setColor(HUD.steam) end
+    p:setLighting(false)
+end
+
+local function spare() return cpuTotalAverage() < cpuMax() * 0.6 end
+
+local function pick(list)
+    for _, path in ipairs(list) do
+        if sound.exists(path) then return path end
+    end
+end
+
+local function one(path, level, pitch, volume)
+    if sound.exists(path) then pcall(chip().emitSound, chip(), path, level, pitch, volume * VOLUME) end
+end
+
+-- The custom whistle streams through bass; the stock horn covers until it loads or if the URL is refused.
+local function blowWhistle(pitch, volume)
+    local snd = FX.bass
+    if snd and snd:isValid() then
+        snd:setPos(chip():getPos())
+        snd:setPitch(pitch / 100)
+        snd:setVolume(volume * VOLUME)
+        pcall(snd.setTime, snd, 0)
+        snd:play()
+        -- Tracked until it finishes (a lower pitch plays slower), so it rides along with the machine.
+        local ok, len = pcall(snd.getLength, snd)
+        FX.bassUntil = timer.curtime() + (ok and len or 6) / math.max(pitch / 100, 0.1) + 0.5
+    elseif FX.whistle then
+        one(FX.whistle, 95, pitch, volume)
+    end
+end
+
+local function footfall(pos, up)
+    local now = timer.curtime()
+    if now < CL.nextClank or not spare() then return end
+    CL.nextClank = now + 0.07
+    one(SND.step[math.random(#SND.step)], 72, math.random(82, 104), 0.45)
+    puff(pos + up * 4, up * 30 + Vector(math.rand(-20, 20), math.rand(-20, 20), 0), 5, 0.7, 70)
+end
+
+-- A ring of dust and steam rolling outward along the surface from a slam.
+local function shockwave(at, up)
+    local side = up:cross(P.F):getNormalized()
+    for k = 1, 22 do
+        local a = k / 22 * math.pi * 2
+        local dir = P.F * math.cos(a) + side * math.sin(a)
+        puff(at + up * 8 + dir * 30, dir * math.rand(420, 620) + up * math.rand(20, 80), 14, 1.3, 170)
+    end
+end
+
+local function burst(kind, at)
+    if not CL.ready then return end
+    local up = P.U
+    if kind == FX_KIND.WINDUP then
+        AT.slamT, AT.slamReady = timer.curtime(), timer.curtime() + CFG.SLAM_COOLDOWN
+        AT.slamFx = 0
+        local path, v = pick(SND.clack), pick(SND.vent)
+        if path then one(path, 85, 62, 0.9) end
+        -- A rising hiss as the rams take pressure: one low, then the same climbing.
+        if v then
+            one(v, 90, 70, 0.8)
+            timer.simple(0.3, function() one(v, 90, 110, 0.7) end)
+        end
+        RIG.jawKick = 55
+        return
+    elseif kind == FX_KIND.SLAM then
+        RIG.bobV, RIG.pitchV, AT.shake = RIG.bobV - 380, RIG.pitchV + 3, 1.2
+        RIG.jawKick, RIG.rollV = -34, RIG.rollV + math.rand(-1.2, 1.2)
+        local spot = at or W(Vector(150, 0, -CFG.RIDE))
+        local a, b, c = pick(SND.slam), pick(SND.quake), pick(SND.snap)
+        if a then one(a, 100, 80, 1) end
+        if b then one(b, 100, 90, 0.9) end
+        if c then one(c, 95, 55, 0.9) end
+        if b then timer.simple(0.4, function() one(b, 90, 62, 0.45) end) end
+        AT.slamHitT, AT.flashT, AT.flashAt = timer.curtime(), timer.curtime(), spot + up * 30
+        -- A fast low ring of dust first, then the billowing steam ring.
+        local side = up:cross(P.F):getNormalized()
+        for k = 1, 18 do
+            local ang = k / 18 * math.pi * 2
+            local dir = P.F * math.cos(ang) + side * math.sin(ang)
+            local p = emit(FX.impact, FX.smoke, spot + up * 4 + dir * 20, 10, 46, 200, 0.9)
+            if p then
+                p:setVelocity(dir * math.rand(700, 900) + up * 20)
+                p:setAirResistance(260)
+                p:setColor(HUD.dust)
+                p:setLighting(false)
+            end
+        end
+        shockwave(spot, up)
+        -- Rock thrown up out of the strike, falling back.
+        for _ = 1, 16 do
+            local p = emit(FX.impact, FX.smoke, spot + up * 6, math.rand(2.5, 5), 1, 255, math.rand(0.9, 1.4))
+            if p then
+                p:setVelocity(Vector(math.rand(-1, 1), math.rand(-1, 1), 0) * 260 + up * math.rand(260, 460))
+                p:setGravity(Vector(0, 0, -900))
+                p:setColor(HUD.rock)
+                p:setLighting(false)
+            end
+        end
+        for _, leg in ipairs(LEGS) do
+            if leg.row == 1 and leg.strikeTo then
+                for _ = 1, 8 do ember(leg.strikeTo + up * 4, Vector(math.rand(-1, 1), math.rand(-1, 1), 0) * 220 + up * math.rand(80, 260)) end
+            end
+        end
+        for _, top in ipairs(Model.stackTops) do
+            for _ = 1, 8 do puff(W(top), up * math.rand(220, 360) + Vector(math.rand(-40, 40), math.rand(-40, 40), 0), 10, 1.4, 170) end
+        end
+        return
+    elseif kind == FX_KIND.HIT then
+        AT.shake = math.max(AT.shake, 0.25)
+        local path = pick(SND.hit)
+        if path and at then pcall(sound.emitSound, path, at, 80, math.random(85, 105), 0.8 * VOLUME) end
+        if at then
+            for _ = 1, 4 do ember(at, Vector(math.rand(-160, 160), math.rand(-160, 160), math.rand(40, 200))) end
+        end
+        return
+    elseif kind == FX_KIND.ALERT then
+        -- Sentinel aggro: a two-tone alarm bark, jaws thrown wide and a jolt as it snaps toward the threat.
+        local path = pick(SND.klaxon)
+        if path then
+            one(path, 100, 125, 1)
+            timer.simple(0.22, function() one(path, 100, 96, 1) end)
+        end
+        RIG.jawKick, RIG.pitchV, AT.shake = 42, RIG.pitchV - 1.4, math.max(AT.shake, 0.2)
+        return
+    elseif kind == FX_KIND.POUNCE then
+        -- Coiling: it drops low, flings its jaws wide with a shriek, and every vent spits as pressure builds.
+        RIG.bobV, RIG.pitchV, RIG.jawKick, AT.shake = RIG.bobV - 300, RIG.pitchV + 1.2, 55, math.max(AT.shake, 0.3)
+        local a, b = pick(SND.klaxon), pick(SND.vent)
+        if a then one(a, 100, 160, 0.8) end
+        if b then one(b, 95, 70, 1) end
+        for _, top in ipairs(Model.stackTops) do
+            for _ = 1, 6 do puff(W(top), up * math.rand(200, 340) + Vector(math.rand(-40, 40), math.rand(-40, 40), 0), 9, 1.2, 170) end
+        end
+        for _ = 1, 10 do
+            local d = P.R * math.rand(-1, 1) - P.F * math.rand(0.2, 1)
+            puff(P.pos - up * 30 + d * 50, d * math.rand(250, 420) - up * 20, 9, 1, 150)
+        end
+        return
+    elseif kind == FX_KIND.BITE then
+        -- Landing on the prey: jaws slam shut, the ground ruptures, and a ring of dust and steam rolls out.
+        RIG.jawKick, RIG.bobV, AT.shake = -34, RIG.bobV - 260, math.max(AT.shake, 0.75)
+        local a, b, c = pick(SND.bite), pick(SND.slam), pick(SND.quake)
+        if a then one(a, 95, 65, 1) end
+        if b then one(b, 100, 78, 1) end
+        if c then one(c, 100, 90, 0.8) end
+        local spot = at or W(Model.mouth)
+        for _ = 1, 10 do puff(spot, P.F * math.rand(80, 240) + up * math.rand(30, 140), 6, 0.7, 160) end
+        for _ = 1, 6 do ember(spot, Vector(math.rand(-200, 200), math.rand(-200, 200), math.rand(60, 260))) end
+        shockwave(spot - up * 20, up)
+        return
+    end
+    if kind == FX_KIND.WHISTLE then
+        RIG.jawKick = 24
+        blowWhistle(100, 3)
+        local at = W(Model.whistlePos)
+        for _ = 1, 12 do puff(at, up * math.rand(160, 300) + Vector(math.rand(-30, 30), math.rand(-30, 30), 0), 6, 1.1, 150) end
+    else
+        RIG.bobV = RIG.bobV + (ST.attack and 260 or 140)
+        if ST.attack then
+            -- The spring: a thump and a blast of steam out behind as it launches.
+            RIG.jawKick, AT.shake = 40, math.max(AT.shake, 0.35)
+            local q = pick(SND.quake)
+            if q then one(q, 95, 110, 0.7) end
+            for _ = 1, 12 do
+                local d = P.R * math.rand(-0.6, 0.6) - P.F
+                puff(P.pos - up * 40 + d * 40, d * math.rand(300, 520) - up * 60, 10, 1.1, 160)
+            end
+        end
+        local path = pick(SND.vent)
+        if path then one(path, 80, 120, 0.6) end
+        for _, top in ipairs(Model.stackTops) do
+            local at = W(top)
+            for _ = 1, 6 do puff(at, up * math.rand(120, 220) + Vector(math.rand(-40, 40), math.rand(-40, 40), 0), 9, 1.3, 130) end
+        end
+    end
+end
+
+local function loopSound(key, path)
+    if FX[key] or not sound.exists(path) then return FX[key] end
+    local ok, s = pcall(sound.create, chip(), path)
+    if ok and s then FX[key] = s end
+    return FX[key]
+end
+
+local function steam(e, from, vel, size, endSize, alpha, life, shade)
+    local p = emit(e, FX.smoke, from, size, endSize, alpha, life)
+    if not p then return end
+    p:setVelocity(vel)
+    p:setAirResistance(150)
+    p:setColor(Color(shade, shade - 4, shade - 10))
+    p:setRoll(math.rand(0, 6))
+    p:setRollDelta(math.rand(-2, 2))
+    p:setLighting(false)
+end
+
+-- Steam jet: it charges for a moment (rising whine, spitting vapour, mandibles flaring), then erupts with a
+-- recoil kick into a scalding white column around a glowing core, billowing off whatever it hits, under a
+-- turbine roar, an orange glow and a steady shudder.
+local function jetFX(now, up)
+    if ST.jet ~= AT.jetOn then
+        AT.jetOn, AT.jetT, AT.jetKicked = ST.jet, now, false
+        if not ST.jet then
+            if FX.jet then FX.jet:stop(0.4) end
+            if FX.jetRumble then FX.jetRumble:stop(0.7) end
+            local from, dir = W(Model.mouth), (P.F - up * 0.2):getNormalized()
+            for _ = 1, 6 do steam(FX.jetEmitter, from, dir * math.rand(60, 180) + up * 40, 10, 60, 120, 1.6, 220) end
+        end
+    end
+    if not ST.jet then return end
+    local charge = math.min((now - AT.jetT) / CFG.JET_CHARGE, 1)
+    local hiss, rumble = loopSound("jet", SND.jet), loopSound("jetRumble", SND.rumble)
+    if hiss then
+        if not hiss:isPlaying() then hiss:play() end
+        hiss:setPitch(60 + 58 * charge, 0.05)
+        hiss:setVolume((0.35 + 0.65 * charge) * VOLUME, 0.05)
+    end
+    if rumble then
+        if not rumble:isPlaying() then rumble:play() end
+        rumble:setPitch(50 + 25 * charge, 0.05)
+        rumble:setVolume(0.9 * charge * VOLUME, 0.05)
+    end
+    if charge >= 1 and not AT.jetKicked then
+        AT.jetKicked = true
+        RIG.pitchV, RIG.bobV, RIG.jawKick = RIG.pitchV - 1.6, RIG.bobV + 60, 20
+        AT.shake = math.max(AT.shake, 0.55)
+    end
+    if charge >= 1 and CL.riding then AT.shake = math.max(AT.shake, 0.16) end
+
+    local from = W(Model.mouth)
+    local dir = (P.F - up * 0.2):getNormalized()
+    if charge >= 1 and hasPermission("light.create") then
+        if not FX.jetLight then
+            local ok, l = pcall(light.create, from, 420, 3, Color(255, 140, 60))
+            if ok and l then
+                FX.jetLight = l
+                l:setDecay(0)
+            end
+        end
+        if FX.jetLight then
+            FX.jetLight:setPos(from + dir * 70)
+            FX.jetLight:setBrightness(2.4 + math.random() * 1.2)
+            FX.jetLight:setDieTime(0.1)
+            FX.jetLight:draw()
+        end
+    end
+    if now < AT.nextJet or not FX.jetEmitter then return end
+    AT.nextJet = now + 0.03
+    FX.jetEmitter:setPos(from)
+    if charge < 1 then
+        -- Charging: short spits that grow as pressure builds.
+        steam(FX.jetEmitter, from, dir * (200 + 500 * charge) + Vector(math.rand(-60, 60), math.rand(-60, 60), math.rand(-40, 40)),
+            3, 20 + 30 * charge, 150, 0.35, 236)
+        return
+    end
+    for _ = 1, 3 do
+        local spread = Vector(math.rand(-80, 80), math.rand(-80, 80), math.rand(-50, 50))
+        steam(FX.jetEmitter, from, dir * math.rand(1100, 1450) + spread + CL.vel, 6, 95, 200, 0.5, 240)
+    end
+    -- The scalding core: a tight stream of glowing vapour down the middle.
+    for _ = 1, 2 do
+        local p = emit(FX.embers, FX.glow, from, math.rand(9, 13), 2, 220, 0.22)
+        if p then
+            p:setVelocity(dir * math.rand(1500, 1800) + Vector(math.rand(-30, 30), math.rand(-30, 30), math.rand(-20, 20)) + CL.vel)
+            p:setColor(Color(255, math.random(150, 200), 110))
+            p:setLighting(false)
+        end
+    end
+    -- Where the jet lands, steam boils off the surface in a broad billow.
+    if FX.impact and now >= AT.nextBillow then
+        AT.nextBillow = now + 0.06
+        local tr = trace.line(from, from + dir * 520, { chip(), player() }, MASK.SOLID_BRUSHONLY)
+        if tr.Hit and not tr.HitSky then
+            local n = tr.HitNormal
+            local side = n:cross(dir)
+            if side:getLengthSqr() < 0.01 then side = n:cross(P.R) end
+            side = side:getNormalized()
+            local along = side:cross(n)
+            FX.impact:setPos(tr.HitPos)
+            for _ = 1, 2 do
+                local a = math.rand(0, math.pi * 2)
+                local fan = (side * math.cos(a) + along * math.sin(a)) * math.rand(250, 480)
+                steam(FX.impact, tr.HitPos + n * 8, fan + n * math.rand(60, 160), 18, 120, 160, 1.1, 230)
+            end
+        end
+    end
+end
+
+-- Attack mode keeps the furnace roaring: sparks off the stacks and firebox, and a boiler heartbeat that
+-- thuds through the frame, faster with a target locked.
+local function menaceFX(now, up)
+    if not ST.attack then return end
+    -- The eyes throw blood-red light over the face around them; it swells while it is hunting.
+    if PW.eyes ~= false and hasPermission("light.create") then
+        if not FX.eyeLight then
+            local ok, l = pcall(light.create, P.pos, 150, 3, HUD.glare)
+            if ok and l then
+                FX.eyeLight = l
+                l:setDecay(0)
+                l:setNoWorld(true)
+            end
+        end
+        if FX.eyeLight then
+            local c = Vector()
+            for _, e in ipairs(Model.eyes) do c = c + e.surf + e.n * 8 end
+            FX.eyeLight:setPos(W(c / #Model.eyes))
+            FX.eyeLight:setBrightness((isValid(CL.prey) and 4.5 or 3) + math.sin(now * 3.1) * 0.6)
+            FX.eyeLight:setDieTime(0.2)
+            FX.eyeLight:draw()
+        end
+    end
+    -- The hunted: a red light follows whatever it has picked out, so the prey knows it has been chosen.
+    local prey = CL.prey
+    if isValid(prey) and hasPermission("light.create") then
+        if not FX.hunt then
+            local ok, l = pcall(light.create, prey:getPos(), 260, 2, HUD.huntRed)
+            if ok and l then
+                FX.hunt = l
+                l:setDecay(0)
+            end
+        end
+        if FX.hunt then
+            FX.hunt:setPos(prey:obbCenterW() + Vector(0, 0, 50))
+            FX.hunt:setBrightness(2 + math.sin(now * 11) * 0.5 + (math.random() < 0.06 and -1.2 or 0))
+            FX.hunt:setDieTime(0.2)
+            FX.hunt:draw()
+        end
+    end
+    -- Every few seconds a deep mechanical growl rolls out and the jaws chatter.
+    if now >= AT.nextGrowl then
+        AT.nextGrowl = now + math.rand(4.5, 8)
+        local q = pick(SND.growl)
+        if q then one(q, 90, 52, 0.7) end
+        RIG.jawKick = 30
+    end
+    if FX.embers and now >= AT.nextEmber and spare() then
+        AT.nextEmber = now + 0.07
+        FX.embers:setPos(P.pos)
+        for _, top in ipairs(Model.stackTops) do
+            ember(W(top), up * math.rand(180, 320) + Vector(math.rand(-50, 50), math.rand(-50, 50), 0) - CL.vel * 0.3)
+        end
+        -- Sparks escape from anywhere across the firebox window and fan out, not from one point.
+        local a, rr = math.rand(0, math.pi * 2), math.sqrt(math.random()) * 13
+        local from = W(Model.firebox + Vector(0, math.cos(a) * rr, math.sin(a) * rr))
+        ember(from, -P.F * math.rand(50, 150) + up * math.rand(30, 120) + P.R * math.rand(-70, 70))
+    end
+    if now >= AT.nextBeat then
+        AT.nextBeat = now + (isValid(CL.lock) and 0.62 or 1.05)
+        local path = pick(SND.beat)
+        if path then one(path, 75, 55, 0.6) end
+        RIG.bobV, RIG.tailPitchV = RIG.bobV - 34, RIG.tailPitchV + 0.25
+        for _, ex in ipairs(Model.exhaust) do puff(W(ex), up * 90 + Vector(math.rand(-12, 12), math.rand(-12, 12), 0), 4, 0.8, 120) end
+    end
+end
+
+local function vent(up, strength)
+    for _, top in ipairs(Model.stackTops) do
+        for _ = 1, 6 do
+            puff(W(top), up * math.rand(160, 300) * strength + Vector(math.rand(-50, 50), math.rand(-50, 50), 0), 10, 1.4, 160)
+        end
+    end
+    for _, ex in ipairs(Model.exhaust) do
+        for _ = 1, 3 do puff(W(ex), up * 150 * strength + Vector(math.rand(-30, 30), math.rand(-30, 30), 0), 5, 0.9, 150) end
+    end
+end
+
+-- 0 = stowed, 1 = deployed. Arming: a slow hydraulic creep to 20%, then a violent snap that overshoots
+-- and rings as it locks (order 0 = front legs, 2 = rear legs, 3 = mandible teeth). Standing down
+-- retracts them back to front, quicker.
+local function deployed(order, now)
+    local t = now - AT.modeT
+    if AT.arming then
+        local q = t - CFG.ARM_SEQ[order + 1]
+        if q <= 0 then return 0 end
+        if q < CFG.CREEP then
+            local e = q / CFG.CREEP
+            return 0.2 * e * e * (3 - 2 * e)
+        end
+        q = q - CFG.CREEP
+        if q < CFG.SNAP then return 0.2 + 0.95 * (q / CFG.SNAP) ^ 2 end
+        q = q - CFG.SNAP
+        return 1 + 0.15 * math.exp(-8 * q) * math.cos(34 * q)
+    end
+    local q = (t - (0.1 + (3 - order) * 0.14)) / 0.2
+    if q <= 0 then return 1 end
+    return q >= 1 and 0 or 1 - q * q
+end
+
+local function sfx(list, at, pitch, volume)
+    local path = pick(list)
+    if path then pcall(sound.emitSound, path, at, 90, pitch, volume * VOLUME) end
+end
+
+-- Where a blade group sits in the world, for its sounds, steam and sparks.
+local function groupPoints(order)
+    if order == 3 then return { W(Model.mouth) } end
+    if order == 4 then return { W(CFG.CANNON_PIVOT) } end
+    local pts = {}
+    for _, leg in ipairs(LEGS) do
+        if leg.row == order + 1 then
+            pts[#pts + 1] = leg.h.femur:getPos()
+            pts[#pts + 1] = leg.h.tibia:getPos()
+        end
+    end
+    return pts
+end
+
+-- Creep: the hydraulics take the load and steam spits from the joints.
+local function creepFX(order, up)
+    local pts = groupPoints(order)
+    for _, at in ipairs(pts) do
+        for _ = 1, 3 do puff(at, up * math.rand(60, 140) + Vector(math.rand(-60, 60), math.rand(-60, 60), 0), 5, 0.8, 150) end
+    end
+    if order == 3 then RIG.jawKick = 45 end
+end
+
+-- Snap: the blades lock out with a crack of iron, a shower of sparks, a red flash and a jolt through the frame.
+local function snapFX(order, now, up)
+    local pts = groupPoints(order)
+    sfx(SND.clack, pts[1], math.random(58, 68), 1)
+    sfx(SND.snap, pts[#pts], math.random(70, 85), 1)
+    for i = 1, #pts - 1, order == 3 and 1 or 2 do
+        local a, b = pts[i], pts[i + 1] or pts[i]
+        for _ = 1, 9 do
+            ember(a + (b - a) * math.random(), up * math.rand(120, 320) + Vector(math.rand(-240, 240), math.rand(-240, 240), 0))
+        end
+    end
+    if order == 3 then ember(pts[1], up * 200) end
+    AT.flashT, AT.flashAt = now, (pts[1] + pts[#pts]) / 2 + up * 30
+    AT.shake = math.max(AT.shake, 0.6)
+    RIG.bobV = RIG.bobV - 80
+    RIG.pitchV = RIG.pitchV + ({ 1, 0.25, -0.8, 1.3, 0.6 })[order + 1]
+    if order == 3 then RIG.jawKick = -14 end
+end
+
+-- A short red-orange flash that lights the limbs as each blade group locks out.
+local function flashFX(now)
+    local age = now - AT.flashT
+    if age > 0.35 or not hasPermission("light.create") then return end
+    if not FX.flash then
+        local ok, l = pcall(light.create, AT.flashAt, 520, 6, Color(255, 90, 40))
+        if not ok or not l then return end
+        FX.flash = l
+        l:setDecay(0)
+    end
+    FX.flash:setPos(AT.flashAt)
+    FX.flash:setBrightness(7 * (1 - age / 0.35))
+    FX.flash:setDieTime(0.1)
+    FX.flash:draw()
+end
+
+local function poseBlades(now)
+    local live = now - AT.modeT < CFG.ARM_TIME + 0.6
+    if not live and AT.bladesDone then return end
+    AT.bladesDone = not live
+    for _, leg in ipairs(LEGS) do
+        local a = deployed(leg.row - 1, now)
+        -- A small jet of steam out of each port the moment its spike starts to drive out.
+        if a <= 0.002 then
+            leg.vented = false
+        elseif not leg.vented and ST.attack and a > 0.02 then
+            leg.vented = true
+            if spare() then
+                local fh, th = leg.h.femur, leg.h.tibia
+                local rake = fh:getUp() + fh:getRight() * 0.35
+                for _, x in ipairs(Model.spikeX) do
+                    local at = fh:localToWorld(Vector(0, x, Model.beamR(x)))
+                    for _ = 1, 2 do puff(at, rake * math.rand(90, 160) + Vector(math.rand(-18, 18), math.rand(-18, 18), math.rand(-18, 18)), 3, 0.7, 120) end
+                end
+                for _, x in ipairs({ 50, 100 }) do
+                    puff(th:localToWorld(Vector(0, x, 6)), th:getUp() * math.rand(80, 140) + Vector(math.rand(-18, 18), math.rand(-18, 18), math.rand(-18, 18)), 3, 0.7, 110)
+                end
+            end
+        end
+        hide(leg.h.spikes, a <= 0.002)
+        hide(leg.h.blades, a <= 0.002)
+        leg.h.spikes:setLocalPos(STOW.spikes * (1 - a))
+        leg.h.blades:setLocalPos(STOW.blades * (1 - a))
+    end
+    local a = deployed(3, now)
+    for i, h in ipairs(CL.teeth) do
+        hide(h, a <= 0.002)
+        h:setLocalPos(STOW.teeth[i] * (1 - a))
+    end
+    AT.cannonDeploy = deployed(4, now)
+    hide(CL.holo.cannon, AT.cannonDeploy <= 0.002)
+    hide(CL.holo.yoke, AT.cannonDeploy <= 0.002)
+end
+
+local function once(key, t, at)
+    if t < at or AT.fired[key] then return false end
+    AT.fired[key] = true
+    return true
+end
+
+-- The arming sequence: klaxon and flickering lights, a vent blast as it drops low, blades rippling out,
+-- then it rears with a shriek and stamps its front legs down. Standing down cools off and stows.
+local function transition(now, up)
+    local t = now - AT.modeT
+    if t > CFG.ARM_TIME + 0.6 then
+        if AT.red ~= ST.attack then
+            setRed(ST.attack)
+            applyLook()
+        end
+        return
+    end
+    if AT.arming then
+        setRed(t > 0.8 or math.random() < t / 0.8 * 0.6)
+        if once("klaxon", t, 0) then
+            local path = pick(SND.klaxon)
+            if path then one(path, 95, 85, 0.9) end
+            -- The boiler's alarm horn sounds the call to arms, pitched down to a war horn.
+            blowWhistle(78, 1)
+            AT.shake = math.max(AT.shake, 0.2)
+        end
+        if once("vent", t, 0.4) then
+            local path = pick(SND.vent)
+            if path then one(path, 95, 70, 1) end
+            RIG.bobV, AT.shake = RIG.bobV - 180, math.max(AT.shake, 0.35)
+            vent(up, 1.4)
+        end
+        for order = 0, 4 do
+            local t0 = CFG.ARM_SEQ[order + 1]
+            if once("creep" .. order, t, t0) then creepFX(order, up) end
+            if once("snap" .. order, t, t0 + CFG.CREEP + CFG.SNAP) then snapFX(order, now, up) end
+        end
+        local rearAt = CFG.ARM_TIME - CFG.SLAM_WIND - CFG.SLAM_STRIKE
+        if once("rear", t, rearAt) then
+            AT.slamT, RIG.jawKick = now, 40
+            local path = pick(SND.roar)
+            if path then one(path, 100, 66, 1) end
+        end
+        if once("stamp", t, CFG.ARM_TIME) then
+            RIG.bobV, RIG.pitchV, AT.shake = RIG.bobV - 260, RIG.pitchV + 2, 0.7
+            local path = pick(SND.slam)
+            if path then one(path, 95, 80, 1) end
+            shockwave(W(Vector(CFG.SLAM_REACH, 0, -CFG.ATTACK_RIDE)), up)
+        end
+    else
+        setRed(t < 0.45 and math.random() > t / 0.45)
+        if once("cool", t, 0) then
+            local path = pick(SND.vent)
+            if path then one(path, 85, 105, 0.8) end
+            RIG.bobV = RIG.bobV + 90
+            vent(up, 0.8)
+        end
+        for order = 4, 0, -1 do
+            if once("stow" .. order, t, 0.1 + (3 - order) * 0.14) then
+                local pts = groupPoints(order)
+                sfx(SND.clack, pts[1], math.random(90, 105), 0.8)
+                for _, at in ipairs(pts) do puff(at, up * 80, 4, 0.6, 120) end
+            end
+        end
+    end
+    applyLook()
+end
+
+-- From release until the shell is away the gun holds the locked aim the server sent; otherwise the
+-- rider's gun follows their view.
+local function cannonAimAt(now, fallback)
+    local locked = now < AT.cannonT + CFG.CANNON_CHARGE + 0.1 or now < AT.cannonFireT + 0.5
+    if locked and AT.cannonAim then return AT.cannonAim end
+    -- The rider's barrel points at the spot under the crosshair, not merely parallel to the view.
+    if CL.riding and CL.viewHit then
+        local to = CL.viewHit - W(CFG.CANNON_PIVOT)
+        if to:getLengthSqr() > 1 then return to:getNormalized() end
+    end
+    return AT.cannonAim or fallback
+end
+
+local function muzzlePoint()
+    local pv = CFG.CANNON_PIVOT
+    local dir = cannonDir(cannonAimAt(timer.curtime(), P.F), P.F, P.U)
+    return W(pv) + dir * CFG.CANNON_LEN, dir
+end
+
+-- Charging: embers are drawn in toward the muzzle and a glow swells there. After a shot the barrel smokes.
+local function cannonFX(now, up)
+    local since = now - AT.cannonT
+    if since >= 0 and since < CFG.CANNON_CHARGE then
+        local muzzle, dir = muzzlePoint()
+        local q = since / CFG.CANNON_CHARGE
+        for _ = 1, 2 do
+            local from = muzzle + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)):getNormalized() * 70
+            local p = emit(FX.embers, FX.glow, from, 4 + q * 6, 1, 255, 0.18)
+            if p then
+                p:setVelocity((muzzle - from) * 5.5)
+                p:setColor(Color(255, 120 + q * 100, 60))
+                p:setLighting(false)
+            end
+        end
+        AT.flashT, AT.flashAt = now - 0.35 * (1 - q), muzzle + dir * 10
+        if CL.riding then AT.shake = math.max(AT.shake, 0.12 * q) end
+    end
+    local after = now - AT.cannonFireT
+    if after > 0.15 and after < 2.6 and now >= AT.nextWisp then
+        AT.nextWisp = now + 0.08
+        local muzzle, dir = muzzlePoint()
+        steam(FX.jetEmitter, muzzle, dir * 40 + up * math.rand(40, 90), 4, 40, 110 * (1 - after / 2.6), 1.4, 120)
+    end
+end
+
+local function sparks(at, vel, count, size, life)
+    for _ = 1, count do
+        local p = emit(FX.embers, FX.glow, at, size, 0, 255, life)
+        if p then
+            p:setVelocity(vel + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)) * (vel:getLength() * 0.6 + 120))
+            p:setColor(Color(255, math.random(90, 190), 40))
+            p:setAirResistance(90)
+            p:setLighting(false)
+        end
+    end
+end
+
+-- Where the shell lands: a fireball, a dark rolling cloud, bouncing debris, a shockwave, a big flash, and
+-- a short chain of secondary blasts around the crater.
+local function cannonImpact(impact, n, now)
+    local b = pick(SND.blast)
+    if b then pcall(sound.emitSound, b, impact, 140, 85, VOLUME) end
+    if CL.riding then AT.shake = math.max(AT.shake, math.clamp(1.6 - impact:getDistance(P.pos) / 2500, 0.4, 1.4)) end
+    if FX.impact then
+        FX.impact:setPos(impact)
+        for _ = 1, 16 do
+            local d = (Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)) + n * 0.8):getNormalized()
+            steam(FX.impact, impact + n * 20, d * math.rand(160, 480), 40, 210, 220, 2.6, 70)
+        end
+        for _ = 1, 10 do
+            local p = emit(FX.impact, FX.smoke, impact + n * 12, math.rand(4, 7), 3, 255, 2.4)
+            if p then
+                p:setVelocity(n * math.rand(300, 620) + Vector(math.rand(-1, 1), math.rand(-1, 1), 0) * 320)
+                p:setGravity(Vector(0, 0, -750))
+                p:setCollide(true)
+                p:setBounce(0.35)
+                p:setColor(Color(58, 48, 40))
+                p:setLighting(false)
+            end
+        end
+    end
+    sparks(impact + n * 20, n * 450, 22, 34, 0.55)
+    shockwave(impact, P.U)
+    AT.boomT, AT.boomAt = now, impact + n * 60
+    AT.pops = {}
+    for k = 1, 3 do
+        local off = Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-0.3, 0.6)) * 130
+        AT.pops[k] = { t = now + 0.12 + k * 0.11 + math.rand(0, 0.06), at = impact + n * 30 + off - n * off:dot(n) * 0.7, n = n }
+    end
+end
+
+-- Black powder smoke: thick, warm grey-brown, slowing fast so it hangs in a cloud and drifts up.
+local function powder(from, vel, size, endSize, alpha, life, shade)
+    local p = emit(FX.jetEmitter, FX.smoke, from, size, endSize, alpha, life)
+    if not p then return end
+    p:setVelocity(vel)
+    p:setAirResistance(70)
+    p:setGravity(Vector(0, 0, 18))
+    p:setColor(Color(shade, shade - 8, shade - 18))
+    p:setRoll(math.rand(0, 6))
+    p:setRollDelta(math.rand(-0.6, 0.6))
+    p:setLighting(false)
+end
+
+-- The shot leaves the barrel like a gunpowder cannon: a deep thud under the blast and a rolling echo, an
+-- orange fireball, burning powder grains, and a dense powder cloud that hangs where it fired. The shell
+-- sets off on its flight and the target hears it coming.
+local function cannonFire(muzzle, impact, now)
+    local up = P.U
+    local dir = (impact - muzzle):getNormalized()
+    AT.cannonFireT, AT.cannonT = now, -100
+    RIG.pitchV, RIG.bobV, RIG.tailPitchV = RIG.pitchV - 3.6, RIG.bobV + 190, RIG.tailPitchV - 0.8
+    if CL.riding then AT.shake = 1.6 end
+    AT.flashT, AT.flashAt = now, muzzle + dir * 30
+    local thud, blast = pick(SND.thud), pick(SND.boom)
+    if thud then pcall(sound.emitSound, thud, muzzle, 150, 62, VOLUME) end
+    -- The blast plays on a handle so its long tail can be faded out and cut, rather than rumbling on.
+    if blast and sound.canCreate() then
+        local ok, s = pcall(sound.create, chip(), blast)
+        if ok and s then
+            s:setSoundLevel(150)
+            s:setPitch(60)
+            s:setVolume(0.8 * VOLUME)
+            s:play()
+            timer.simple(0.7, function() pcall(s.setVolume, s, 0, 0.8) end)
+            timer.simple(1.6, function() pcall(s.destroy, s) end)
+        end
+    end
+    -- Echo: quick slap-back reflections of the thud off the surroundings, each quieter, duller and further
+    -- away than the last, all gone inside a second.
+    if thud then
+        for k, e in ipairs(HUD.echoes) do
+            timer.simple(e[1], function()
+                local away = muzzle + Vector(math.rand(-1, 1), math.rand(-1, 1), 0.2):getNormalized() * (600 * k)
+                pcall(sound.emitSound, thud, away, 140 - k * 8, 58 - k * 4, e[2] * VOLUME)
+            end)
+        end
+    end
+    -- Fireball: a short orange bloom rolling out of the muzzle.
+    for k = 0, 4 do
+        local p = emit(FX.embers, FX.glow, muzzle + dir * (k * 22), 26 + k * 6, 70 + k * 10, 255, 0.16 + k * 0.03)
+        if p then
+            p:setVelocity(dir * (200 + k * 90))
+            p:setColor(Color(255, 120 + k * 18, 30))
+            p:setLighting(false)
+        end
+    end
+    -- Burning powder grains thrown forward, falling as they cool.
+    for _ = 1, 14 do
+        local p = emit(FX.embers, FX.glow, muzzle, math.rand(3, 6), 0, 255, math.rand(0.5, 1.1))
+        if p then
+            p:setVelocity(dir * math.rand(500, 1100) + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-0.4, 1)) * 260)
+            p:setGravity(Vector(0, 0, -500))
+            p:setAirResistance(40)
+            p:setColor(Color(255, math.random(110, 170), 30))
+            p:setLighting(false)
+        end
+    end
+    -- The powder cloud: a dense plume down the line of fire and a fat ring rolling off the muzzle.
+    for _ = 1, 12 do
+        local spread = Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-0.5, 1)) * 120
+        powder(muzzle + dir * math.rand(0, 60), dir * math.rand(200, 750) + spread, math.rand(26, 38), math.rand(140, 190), 230, math.rand(3.5, 5), math.random(80, 104))
+    end
+    local ra = dir:cross(up)
+    if ra:getLengthSqr() < 0.01 then ra = dir:cross(P.R) end
+    ra = ra:getNormalized()
+    local rb = ra:cross(dir)
+    for k = 1, 12 do
+        local t = k / 12 * math.pi * 2
+        local out = ra * math.cos(t) + rb * math.sin(t)
+        powder(muzzle + out * 10, out * 220 + dir * 120, 16, 80, 210, 2.6, 96)
+    end
+    -- A lazy wisp keeps curling from the barrel after the shot.
+    for k = 1, 3 do
+        timer.simple(0.3 * k, function()
+            if FX.jetEmitter and FX.jetEmitter:isValid() then
+                local m = W(CFG.CANNON_PIVOT) + dir * CFG.CANNON_LEN
+                powder(m, up * 40 + dir * 20, 8, 40, 150, 2.2, 110)
+            end
+        end)
+    end
+    local dist = impact:getDistance(muzzle)
+    AT.shell = { from = muzzle, to = impact, t0 = now, dur = math.max(dist / CFG.SHELL_SPEED, 0.04), arc = math.min(dist * 0.035, 70) }
+    local whistle = pick(SND.incoming)
+    if whistle and dist > 900 then pcall(sound.emitSound, whistle, impact, 110, 110, 0.9 * VOLUME) end
+end
+
+-- Shell flight and aftermath: a white-hot slug with a spark trail and a smoke streak that hangs in the air,
+-- carrying its own light, then the impact and its secondary blasts.
+local function shellFX(now)
+    local sh = AT.shell
+    if sh then
+        local q = (now - sh.t0) / sh.dur
+        if q >= 1 then
+            AT.shell = nil
+            cannonImpact(sh.to, (sh.from - sh.to):getNormalized(), now)
+        else
+            local at = sh.from + (sh.to - sh.from) * q + P.U * (math.sin(q * math.pi) * sh.arc)
+            local core = emit(FX.embers, FX.glow, at, 26, 12, 255, 0.05)
+            if core then
+                core:setColor(Color(255, 236, 190))
+                core:setLighting(false)
+            end
+            sparks(at, (sh.from - sh.to):getNormalized() * 120, 1, 7, 0.3)
+            if now >= AT.nextTrail then
+                AT.nextTrail = now + 0.022
+                steam(FX.impact, at, Vector(math.rand(-12, 12), math.rand(-12, 12), math.rand(4, 20)), 7, 34, 150, 1.5, 110)
+            end
+            AT.flashT, AT.flashAt = now - 0.2, at
+        end
+    end
+    for k, pop in pairs(AT.pops) do
+        if now >= pop.t then
+            AT.pops[k] = nil
+            local path = pick(SND.pop)
+            if path then pcall(sound.emitSound, path, pop.at, 110, math.random(90, 120), 0.8 * VOLUME) end
+            sparks(pop.at, pop.n * 260, 9, 22, 0.4)
+            for _ = 1, 4 do
+                steam(FX.impact, pop.at, (pop.n + Vector(math.rand(-1, 1), math.rand(-1, 1), 0)):getNormalized() * 180, 18, 90, 200, 1.6, 80)
+            end
+            AT.boomT, AT.boomAt = now - 0.3, pop.at
+        end
+    end
+end
+
+-- A big, short-lived light at the impact so the explosion lights its surroundings.
+local function boomLight(now)
+    local age = now - (AT.boomT or -100)
+    if age > 0.6 or not hasPermission("light.create") then return end
+    if not FX.boom then
+        local ok, l = pcall(light.create, AT.boomAt, 900, 8, Color(255, 120, 50))
+        if not ok or not l then return end
+        FX.boom = l
+        l:setDecay(0)
+    end
+    FX.boom:setPos(AT.boomAt)
+    FX.boom:setBrightness(9 * (1 - age / 0.6))
+    FX.boom:setDieTime(0.1)
+    FX.boom:draw()
+end
+
+-- Steam bursting out from under the belly, rolling outward along the ground.
+local function bellySteam(up, count, speed, alpha)
+    if not FX.emitter or not spare() then return end
+    FX.emitter:setPos(P.pos)
+    local side = up:cross(P.F):getNormalized()
+    for k = 1, count do
+        local a = k / count * math.pi * 2
+        local dir = P.F * math.cos(a) + side * math.sin(a)
+        puff(P.pos - up * 20 + dir * 40, dir * math.rand(speed * 0.6, speed) - up * 20, 10, 1.6, alpha)
+    end
+end
+
+local function lightClick(on)
+    local path = pick(on and SND.lightOn or SND.lightOff)
+    if path then one(path, 80, on and math.random(80, 92) or math.random(62, 72), 0.9) end
+    if on then
+        local z = pick(SND.buzz)
+        if z then one(z, 70, math.random(140, 170), 0.25) end
+    end
+end
+
+-- A jet of steam out of the knees of one leg pair (row 1 is the front) as its rams lock or release.
+local function kneeSteam(row, up)
+    if not FX.emitter or not spare() then return end
+    for _, leg in ipairs(LEGS) do
+        local fh = leg.h and leg.h.femur
+        if leg.row == row and fh and fh:isValid() then
+            local at = fh:localToWorld(Vector(0, 130, 0))
+            for _ = 1, 5 do
+                puff(at, up * math.rand(120, 220) + fh:getRight() * math.rand(-80, 80) + Vector(math.rand(-20, 20), math.rand(-20, 20), 0),
+                    5, 0.9, 150)
+            end
+        end
+    end
+end
+
+-- Boot when someone boards, shutdown when they leave: eyes and firebox flicker, steam, engine and clanks.
+local function powerFX(now, up)
+    local t, on = now - PW.t, ST.manned
+    local function cue(key, at)
+        if t < at or PW.fired[key] then return false end
+        PW.fired[key] = true
+        return t < at + 1
+    end
+    local eyes, fire
+    if on then
+        PW.eng = math.clamp((t - 0.7) / 1.3, 0, 1)
+        eyes = t >= 1.1 or (t >= 0.3 and math.random() < (t - 0.3) / 0.8)
+        fire = t >= 0.55 or math.random() < t / 0.55 * 0.7
+        if cue("spark", 0) then
+            local path = pick(SND.clack)
+            if path then one(path, 85, 70, 0.8) end
+            for _ = 1, 6 do ember(W(Model.firebox), up * math.rand(60, 140) + P.F * math.rand(20, 80)) end
+        end
+        if cue("blast", CFG.POWER_LIFT) then
+            local path = pick(SND.vent)
+            if path then one(path, 95, 85, 1) end
+            bellySteam(up, 16, 420, 150)
+        end
+        -- Three hydraulic notches, rear pair first: each leg pair rams home with a clank, knee steam and a thump.
+        for k = 1, 3 do
+            if cue("lock" .. k, CFG.POWER_LIFT + (k - 1) * CFG.NOTCH) then
+                local a, b = pick(SND.clack), pick(SND.quake)
+                if a then one(a, 95, 60 + k * 12, 1) end
+                if b then one(b, 90, 120 - k * 10, 0.5 + k * 0.15) end
+                AT.shake = math.max(AT.shake, 0.06 + k * 0.03)
+                kneeSteam(4 - k, up)
+            end
+        end
+        if cue("chuff", CFG.POWER_UP - 0.2) then
+            local path = pick(SND.vent)
+            if path then one(path, 85, 125, 0.6) end
+            for _, top in ipairs(Model.stackTops) do
+                for _ = 1, 5 do puff(W(top), up * math.rand(180, 280) + Vector(math.rand(-30, 30), math.rand(-30, 30), 0), 9, 1.4, 150) end
+            end
+        end
+    else
+        PW.eng = 1 - math.clamp(t / 2, 0, 1)
+        eyes = t < 1 or (t < 1.6 and math.random() < 1 - (t - 1) / 0.6)
+        fire = t < 1.6 or (t < 2.3 and math.random() < 1 - (t - 1.6) / 0.7)
+        -- Pressure bleeds off in three hissing drops, front pair first, then the belly slams down.
+        for k = 1, 3 do
+            if cue("drop" .. k, CFG.DROP + (k - 1) * CFG.DROP_GAP) then
+                local v, c = pick(SND.vent), pick(SND.clack)
+                if v then one(v, 90, 80 - k * 8, 0.8) end
+                if c then one(c, 90, 75 - k * 8, 0.9) end
+                kneeSteam(k, up)
+                AT.shake = math.max(AT.shake, 0.06)
+            end
+        end
+        if cue("settle", CFG.POWER_DOWN) then
+            local a, b = pick(SND.clack), pick(SND.quake)
+            if a then one(a, 95, 50, 1) end
+            if b then one(b, 95, 75, 0.7) end
+            AT.shake = math.max(AT.shake, 0.2)
+            bellySteam(up, 14, 220, 110)
+        end
+    end
+    if PW.lampClick then
+        PW.lampClick = false
+        lightClick(ST.lamps)
+    end
+    -- Flicker changes at most every 60 ms, and holograms are only touched when the state flips.
+    if now < PW.flickT and PW.eyes ~= nil then return end
+    PW.flickT = now + 0.06
+    local H = CL.holo
+    if eyes ~= PW.eyes then
+        -- Every flip clicks a relay, so a flicker crackles; the first change after a build stays silent.
+        if PW.eyes ~= nil then lightClick(eyes) end
+        PW.eyes = eyes
+        hide(H.glow, not eyes)
+        if eyes then applyLook() else hide(H.lamps, true) end
+    end
+    if fire ~= PW.fire then
+        PW.fire = fire
+        hide(H.fire, not fire)
+    end
+end
+
+-- The lit firebox: the fire glow flickers, and with the door open sparks spill out of the mouth. All of it
+-- only while the fire burns and a viewer is near.
+local function fireboxFX(now, up)
+    if not PW.fire or not CL.holo.fire then return end
+    if eyePos():getDistanceSqr(P.pos) > 2500 * 2500 then return end
+    if now >= (FX.flickT or 0) then
+        FX.flickT = now + 0.05
+        -- Only ever full brightness or a touch warmer, so the flicker never dims the fire.
+        local f = 0.93 + math.sin(now * 13) * 0.03 + math.sin(now * 31) * 0.02 + math.random() * 0.02
+        CL.holo.fire:setColor(Color(255, math.min(255 * f, 255), 255))
+    end
+    if ST.hatch and FX.embers and now >= (FX.sparkT or 0) and spare() then
+        FX.sparkT = now + 0.06
+        local mouth = W(Model.firebox)
+        ember(mouth - P.F * 4 + P.U * math.rand(-8, 8) + P.R * math.rand(-10, 10),
+            -P.F * math.rand(60, 160) + up * math.rand(40, 140) + P.R * math.rand(-50, 50))
+    end
+end
+
+-- Through the strike's wind-up: steam jetting from the front knees and spurting from the stacks, embers
+-- pouring off the firebox, and the shake building toward the blow.
+local function slamFX(now, up)
+    local st = now - AT.slamT
+    if st < 0 or st >= CFG.SLAM_WIND or now < (AT.slamFx or 0) then return end
+    AT.slamFx = now + 0.05
+    local q = st / CFG.SLAM_WIND
+    AT.shake = math.max(AT.shake, 0.08 + 0.3 * q)
+    if not spare() then return end
+    for _, leg in ipairs(LEGS) do
+        local fh = leg.row == 1 and leg.h and leg.h.femur
+        if fh and fh:isValid() then
+            local at = fh:localToWorld(Vector(0, 130, 0))
+            puff(at, up * math.rand(80, 180) + fh:getRight() * math.rand(-120, 120), 4 + q * 3, 0.7, 150)
+        end
+    end
+    if q > 0.4 then
+        for _, top in ipairs(Model.stackTops) do puff(W(top), up * math.rand(160, 260), 6, 0.9, 140) end
+    end
+    ember(W(Model.firebox), -P.F * math.rand(60, 140) + up * math.rand(60, 160) + P.R * math.rand(-60, 60))
+end
+
+local function ambientFX(now, pos, up)
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    powerFX(now, up)
+    slamFX(now, up)
+    fireboxFX(now, up)
+    cannonFX(now, up)
+    shellFX(now)
+    boomLight(now)
+    transition(now, up)
+    poseBlades(now)
+    flashFX(now)
+    menaceFX(now, up)
+    if FX.engine and now >= CL.nextSound then
+        CL.nextSound = now + 0.1
+        -- In attack mode the engine drops into a lower, louder growl.
+        local base = ST.attack and 58 or 72
+        FX.engine:setVolume((ST.manned and (ST.attack and 0.45 or 0.22) + frac * 0.5 or 0.1) * PW.eng * VOLUME, 0.15)
+        FX.engine:setPitch((base + frac * 60) * (0.6 + 0.4 * PW.eng), 0.15)
+    end
+    jetFX(now, up)
+    -- Standing still the stacks simmer on a timer; on the move they chuff with the gait instead.
+    if FX.emitter and CL.speed < 30 and now >= CL.nextSteam and spare() and PW.eng > 0.05 then
+        CL.nextSteam = now + (ST.manned and 0.22 or 0.5)
+        FX.emitter:setPos(pos)
+        for _, top in ipairs(Model.stackTops) do
+            puff(W(top), up * (50 + frac * 90) - CL.vel * 0.25 + Vector(math.rand(-8, 8), math.rand(-8, 8), 0),
+                7 + frac * 4, 1.5, 85 + frac * 50)
+        end
+    end
+    if (ST.lamps or ST.sentry or ST.attack) and PW.eyes ~= false and hasPermission("light.create") then
+        if not FX.light then
+            local ok, l = pcall(light.create, pos, 700, 3, Color(255, 232, 170))
+            if ok and l then
+                FX.light = l
+                l:setDecay(0)
+            end
+        end
+        if FX.light then
+            -- Red and pulsing like a held breath in attack mode; warm and steady otherwise.
+            if ST.attack then
+                -- A low red pool on the ground ahead, not a flood over the machine: it stays dark and reads as a shape.
+                FX.light:setColor(HUD.poolRed)
+                FX.light:setBrightness(1.3 + math.sin(now * 2.4) * 0.45)
+                FX.light:setSize(520)
+                FX.light:setNoModel(true)
+            else
+                FX.light:setColor(Color(255, 232, 170))
+                FX.light:setBrightness(3)
+            end
+            FX.light:setPos(ST.attack and (P.pos + P.F * 260 - P.U * 70) or (P.pos + P.F * 230 + P.U * 10))
+            if not ST.attack then
+                FX.light:setSize(700)
+                FX.light:setNoModel(false)
+            end
+            FX.light:setDieTime(0.5)
+            FX.light:draw()
+        end
+    end
+end
+
+local function chuff(up)
+    if not FX.emitter or not spare() then return end
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    FX.emitter:setPos(P.pos)
+    for _, top in ipairs(Model.stackTops) do
+        local at = W(top)
+        for _ = 1, 3 do
+            puff(at, up * math.rand(110, 170 + frac * 120) - CL.vel * 0.2 + Vector(math.rand(-14, 14), math.rand(-14, 14), 0),
+                8 + frac * 5, 1.4, 110 + frac * 60)
+        end
+    end
+    for _, ex in ipairs(Model.exhaust) do puff(W(ex), up * 60 + Vector(math.rand(-10, 10), math.rand(-10, 10), 0), 3, 0.6, 90) end
+end
+
+-- Slider-crank on each flank, phased a quarter turn apart like a locomotive's two cylinders.
+local YL, XL = Vector(0, 1, 0), Vector(1, 0, 0)
+local function posePistons()
+    local cr, th = Model.crank, math.rad(CL.gearSpin)
+    for i = 1, 2 do
+        local m = CL.mech[i]
+        local t = th + (i - 1) * math.pi * 0.5
+        local px, pz = cr.x + cr.r * math.cos(t), cr.z + cr.r * math.sin(t)
+        local hx = px + math.sqrt(cr.L * cr.L - (cr.z - pz) ^ 2)
+        local y = i == 1 and cr.y or -cr.y
+        local dir = Vector(hx - px, 0, cr.z - pz) / cr.L
+        m.rod:setLocalPos(Vector(px, y, pz))
+        m.rod:setLocalAngles(YL:getAngleEx(YL:cross(dir)))
+        m.prod:setLocalPos(Vector(hx, y, cr.z))
+    end
+    CL.holo.gov:setLocalAngles(Angle(0, CL.gearSpin * 2.5 % 360, 0))
+end
+
+---------------------------------------------------------------- legs
+
+-- Where a foot should land for a rest point shifted by lead: straight down first, then outward from the hip
+-- so feet find walls and ledge faces while the body turns onto them.
+-- A foothold must be solid and within the leg's reach. Over a ledge the spot under the rest point is empty
+-- or far below, so it searches back toward the body for the nearest reachable surface, then for the
+-- platform's side face to grip, before giving up and hanging the foot in the air.
+local function plantTarget(leg, pos, F, R, U, lead)
+    local base = pos + F * leg.rest.x - R * leg.rest.y + lead
+    local hip = pos + F * leg.hip.x - R * leg.hip.y
+    local off = base - pos
+    off = off - U * off:dot(U)
+    for _, k in ipairs(FOOT_SEARCH) do
+        local p = pos + off * (1 - k)
+        local tr = trace.line(p + U * 60, p - U * (CFG.RIDE * 1.6), FOOT_FILTER, SURF)
+        if solidHit(tr) and not tr.StartSolid and tr.HitPos:getDistanceSqr(hip) < REACH_MAX * REACH_MAX then
+            return tr.HitPos
+        end
+    end
+    local out = (base - U * (CFG.RIDE * 0.6) - hip):getNormalized()
+    local tr = trace.line(hip, hip + out * LEG.REACH, FOOT_FILTER, SURF)
+    if solidHit(tr) and not tr.StartSolid then return tr.HitPos end
+    local low = base - U * (CFG.RIDE * 0.9)
+    tr = trace.line(low, low - off, FOOT_FILTER, SURF)
+    if solidHit(tr) and not tr.StartSolid and tr.HitPos:getDistanceSqr(hip) < REACH_MAX * REACH_MAX then
+        return tr.HitPos
+    end
+    return base - U * CFG.RIDE
+end
+
+-- An over-stretched leg may go once its neighbours are most of the way through their swing.
+local function neighbourStepping(leg, now, urgent)
+    for _, n in ipairs(leg.nb) do
+        if n.stepping and not (urgent and (now - n.t0) / n.dur > 0.6) then return true end
+    end
+    return false
+end
+
+-- A foot keeps to its own fore/aft lane and never swings while a neighbour is in the air, so legs
+-- cannot cross, and a sudden turn onto a wall re-plants them in a ripple instead of all at once.
+local function stepLegs(now, dt, pos, F, R, U)
+    -- Faster means longer, quicker strides: the lane and the lead grow so feet land far enough
+    -- ahead to cover the ground the body travels in one tripod cycle.
+    -- Clamped to a turning turntable: every foot is held fast in the body's frame, so the legs ride round
+    -- with it rigidly and nothing steps.
+    if ST.clamp then
+        for _, leg in ipairs(LEGS) do
+            if not leg.clampLf then
+                if leg.stepping then
+                    leg.stepping = false
+                    CL.stepping[leg.group] = CL.stepping[leg.group] - 1
+                end
+                local d = leg.foot - pos
+                leg.clampLf = Vector(d:dot(F), -d:dot(R), d:dot(U))
+            end
+            local l = leg.clampLf
+            leg.foot = pos + F * l.x - R * l.y + U * l.z
+        end
+        CL.dirty = true
+        return
+    end
+    local speed = CL.speed
+    local frac = math.min(speed / CFG.SPRINT, 1)
+    local lane = LANE + speed * 0.08
+    local thr = 45 + speed * 0.07
+    local dur = math.clamp(0.3 - speed * 0.0003, 0.1, 0.3)
+    local rest = 0.08 * (1 - frac)
+    local stagger = 0.03 * (1 - frac)
+    local lead = Vector()
+    if speed > 20 then
+        local v = CL.vel * (dur * 1.6 + thr * 0.5 / speed)
+        lead = F * math.clamp(v:dot(F), -lane * 0.9, lane * 0.9) + R * math.clamp(v:dot(R), -60, 60)
+    end
+    local idle = speed < 12 and not ST.air
+    local quiet = CL.stepping[0] + CL.stepping[1] == 0
+    local st = now - AT.slamT
+    local strikeEnd = CFG.SLAM_WIND + CFG.SLAM_STRIKE + CFG.SLAM_HOLD
+    for _, leg in ipairs(LEGS) do
+        leg.clampLf = nil
+        -- Front strike: the front pair cock high and back while the body rears, then stab forward and down
+        -- into the ground well ahead, stay buried a beat, and are left there for the gait to step back from.
+        local slam = leg.row == 1 and not ST.air and st >= 0 and st < strikeEnd
+        if leg.slamFrom and not slam then leg.foot, leg.slamFrom = leg.strikeTo or leg.slamFrom, nil end
+        if slam then
+            if not leg.slamFrom then
+                if leg.stepping then
+                    leg.stepping = false
+                    CL.stepping[leg.group] = CL.stepping[leg.group] - 1
+                end
+                leg.slamFrom = leg.foot
+                -- Both feet converge on a point ahead of the mouth.
+                local base = pos + F * CFG.SLAM_REACH - R * (leg.sy * 60)
+                local tr = trace.line(base + U * 80, base - U * (CFG.RIDE * 2 + 80), FOOT_FILTER, SURF)
+                leg.strikeTo = (tr.Hit and not tr.StartSolid) and tr.HitPos or base - U * CFG.RIDE
+            end
+            local out = R * -leg.sy
+            local cocked = leg.slamFrom + U * 185 - F * 30 + out * 45
+            if st < CFG.SLAM_WIND then
+                local q = st / CFG.SLAM_WIND
+                local e = q * q * (3 - 2 * q)
+                leg.foot = leg.slamFrom + (cocked - leg.slamFrom) * e
+                -- Late in the wind-up the cocked legs shudder as the pressure behind them builds.
+                if q > 0.6 then
+                    local s = (q - 0.6) / 0.4 * 4
+                    leg.foot = leg.foot + Vector(math.rand(-s, s), math.rand(-s, s), math.rand(-s, s))
+                end
+            else
+                local q = math.min((st - CFG.SLAM_WIND) / CFG.SLAM_STRIKE, 1)
+                leg.foot = cocked + (leg.strikeTo - cocked) * (q * q)
+                -- Driven in, the feet judder in the ground for a moment.
+                if q >= 1 and st < CFG.SLAM_WIND + CFG.SLAM_STRIKE + 0.15 then
+                    leg.foot = leg.foot + U * math.rand(-2, 2)
+                end
+            end
+            CL.dirty = true
+        elseif ST.air then
+            -- Airborne feet live in the body's frame, so they cannot trail behind a fast fall; they reach
+            -- out and down for the landing with a slow paddle.
+            if not leg.air then
+                leg.air = true
+                if leg.stepping then
+                    leg.stepping = false
+                    CL.stepping[leg.group] = CL.stepping[leg.group] - 1
+                end
+                local d = leg.foot - pos
+                leg.lf = Vector(d:dot(F), -d:dot(R), d:dot(U))
+            end
+            local w = math.sin(now * 4.5 + leg.row * 1.9 + leg.sy * 0.8) * 9
+            local want = Vector(leg.rest.x * 1.06 + w, leg.rest.y * 1.1, -CFG.RIDE * 0.92 + w * 0.5)
+            -- A pounce flies front legs first, reaching for the prey, with the rear pair trailing.
+            if ST.attack then
+                want.x = want.x + (leg.row == 1 and 85 or leg.row == 3 and -55 or 0)
+                want.z = want.z + (leg.row == 1 and 55 or 0)
+            end
+            leg.lf = leg.lf + (want - leg.lf) * (1 - math.exp(-6 * dt))
+            leg.foot = pos + F * leg.lf.x - R * leg.lf.y + U * leg.lf.z
+            CL.dirty = true
+        elseif leg.air then
+            -- Touchdown: every leg plants together from its reaching pose, front row first.
+            leg.air = false
+            leg.from, leg.to, leg.toNew, leg.ret = leg.foot, plantTarget(leg, pos, F, R, U, Vector()), nil, true
+            leg.t0, leg.dur, leg.stepping = now + (leg.row - 1) * 0.025, 0.13, true
+            CL.stepping[leg.group] = CL.stepping[leg.group] + 1
+        elseif leg.stepping then
+            local s = (now - leg.t0) / leg.dur
+            if not leg.ret and s > 0.4 then
+                -- Re-aim once mid-swing so a turn or wall transition mid-step still lands cleanly.
+                leg.ret, leg.toNew = true, plantTarget(leg, pos, F, R, U, lead * 0.5)
+            end
+            if leg.toNew then leg.to = leg.to + (leg.toNew - leg.to) * math.min(dt * 16, 1) end
+            if s >= 1 then
+                leg.foot = leg.toNew or leg.to
+                leg.stepping, leg.landT = false, now
+                CL.stepping[leg.group] = CL.stepping[leg.group] - 1
+                footfall(leg.foot, U)
+                -- Each plant jolts the sprung body toward that foot.
+                RIG.bobV = RIG.bobV - 9
+                RIG.rollV = RIG.rollV + leg.sy * 0.12
+                RIG.pitchV = RIG.pitchV + (2 - leg.row) * 0.05
+                if CL.stepping[leg.group] == 0 then chuff(U) end
+            elseif s > 0 then
+                -- Snap up, carry level and slightly outboard, then drive down into a firm plant.
+                local e = math.clamp((s - 0.1) / 0.75, 0, 1)
+                e = e * e * e * (e * (e * 6 - 15) + 10)
+                local lift
+                if s < 0.3 then
+                    local q = s / 0.3
+                    lift = q * q * (3 - 2 * q)
+                elseif s < 0.55 then
+                    lift = 1
+                else
+                    local q = (s - 0.55) / 0.45
+                    lift = 1 - q * q
+                end
+                local out = R * (-leg.sy * math.sin(s * math.pi) * 10)
+                leg.foot = leg.from + (leg.to - leg.from) * e + U * (lift * (34 + thr * 0.3)) + out
+            end
+            CL.dirty = true
+        else
+            local d = leg.foot - (pos + F * leg.rest.x - R * leg.rest.y)
+            local drift = (d - U * d:dot(U)):getLength()
+            local along = math.abs(d:dot(F))
+            local root = pos + F * (leg.hip.x + leg.rd.x * LEG.COXA) - R * (leg.hip.y + leg.rd.y * LEG.COXA)
+            local urgent = (leg.foot - root):getLength() > REACH_MAX - 20 or along > lane * 1.4
+            local want = urgent or drift > thr or along > lane
+                or (now - CL.groupGo[leg.group] < 0.05 and drift > thr * 0.4)
+            -- Once stopped, stray feet shuffle back to the rest stance one at a time, so it always
+            -- settles into the same tidy pose.
+            -- Parked in the garage the stance is squared up exactly, not just tidied.
+            local settle = not want and idle and quiet and drift > (now < CL.squareT and 1.5 or 14) and now - CL.settleT > 0.2
+            if (want and (urgent or now - leg.landT > rest) and not neighbourStepping(leg, now, urgent)) or settle then
+                if settle then
+                    CL.settleT, quiet = now, false
+                end
+                leg.from, leg.to, leg.toNew, leg.ret = leg.foot, plantTarget(leg, pos, F, R, U, lead), nil, settle
+                leg.t0, leg.dur, leg.stepping = now + (leg.row - 1) * stagger, settle and 0.24 or dur, true
+                CL.stepping[leg.group] = CL.stepping[leg.group] + 1
+                CL.groupGo[leg.group] = now
+            end
+        end
+    end
+end
+
+local aim
+
+local function spring(x, v, target, k, c, dt)
+    v = v + ((target - x) * k - v * c) * dt
+    return x + v * dt, v
+end
+
+-- Moves the sprung body, boiler and mandibles, and returns the body's pose for the hips to hang from.
+local function animateRig(now, dt, pos, F, R, U)
+    local g, H = RIG, CL.holo
+    dt = math.min(dt, 0.05)
+    local k = math.min(dt * 6, 1)
+    local acc = (CL.vel - g.lastVel) / dt
+    g.lastVel = CL.vel
+    g.accF, g.accR = g.accF + (acc:dot(F) - g.accF) * k, g.accR + (acc:dot(R) - g.accR) * k
+    g.yawRate = g.yawRate + ((g.lastF and g.lastF:cross(F):dot(U) / dt or 0) - g.yawRate) * k
+    g.lastF = F
+    if g.wasAir and not ST.air then g.bobV = g.bobV - 260 end
+    g.wasAir = ST.air
+
+    -- Nose dips under acceleration, the body banks into turns, and a manned engine shudders. In attack
+    -- mode the head hangs low; a strike rears the front high, then drives it nose-down into the blow.
+    local st = now - AT.slamT
+    -- The whole body throws its weight: it rocks back and rears high on the wind-up, then lunges forward
+    -- and drives its nose down through the stab, holds buried, and the springs bounce it back.
+    local rear, lift, surge = 0, 0, 0
+    if st >= 0 and st < CFG.SLAM_WIND then
+        local q = st / CFG.SLAM_WIND
+        q = q * q * (3 - 2 * q)
+        rear, lift, surge = -0.6 * q, 46 * q, -34 * q
+    elseif st >= CFG.SLAM_WIND and st < CFG.SLAM_WIND + CFG.SLAM_STRIKE + CFG.SLAM_HOLD then
+        rear, lift, surge = 0.32, -30, 46
+    end
+    -- Firing the jet, the head braces up against the recoil.
+    local hang = (ST.jet and -0.05) or (ST.attack and 0.05) or 0
+    g.pitch, g.pitchV = spring(g.pitch, g.pitchV, math.clamp(g.accF / 2600, -0.09, 0.09) + hang + rear, 60, 11, dt)
+    -- In attack mode it sways slowly side to side like something weighing up its prey.
+    local sway = ST.attack and math.sin(now * 0.8) * 0.045 or 0
+    g.roll, g.rollV = spring(g.roll, g.rollV, math.clamp(g.yawRate * 0.05 - g.accR / 2600, -0.1, 0.1) + sway, 60, 11, dt)
+    -- Manned and standing, the body breathes slowly on its springs; the shudder is the engine.
+    local calm = 1 - math.min(CL.speed / 120, 1)
+    local idleBob = ST.manned and (math.sin(now * 21) * 0.3 + math.sin(now * 1.6) * 2.2 * calm) or 0
+    if ST.attack then idleBob = idleBob + math.sin(now * 33) * 0.7 end
+    if ST.jet then idleBob = idleBob + math.sin(now * 47) * 1.3 end
+    g.bob, g.bobV = spring(g.bob, g.bobV, idleBob + lift, 90, 13, dt)
+    g.bob = math.clamp(g.bob, -50, 50)
+    -- Stiff and fast toward the strike, lightly damped so it overshoots and rocks back afterwards.
+    g.surge, g.surgeV = spring(g.surge, g.surgeV, surge, surge > 0 and 260 or 70, surge > 0 and 18 or 8, dt)
+    local F2, R2 = (F - U * g.pitch):getNormalized(), (R + U * g.roll):getNormalized()
+    local U2 = R2:cross(F2):getNormalized()
+    R2 = F2:cross(U2)
+    local pos2 = pos + U * g.bob + F * g.surge
+    H.root:setPos(pos2)
+    H.root:setAngles(F2:getAngleEx(U2))
+
+    -- The boiler trails behind turns and nods after every jolt.
+    g.tailYaw, g.tailYawV = spring(g.tailYaw, g.tailYawV, math.clamp(-g.yawRate * 0.07, -0.12, 0.12), 45, 7, dt)
+    g.tailPitch, g.tailPitchV = spring(g.tailPitch, g.tailPitchV, math.clamp(-g.bobV * 0.0012, -0.07, 0.07), 45, 7, dt)
+    H.boiler:setLocalAngles(Angle(0, -90 + math.deg(g.tailYaw), math.deg(g.tailPitch)))
+
+    g.jawKick = g.jawKick * math.exp(-3 * dt)
+    local open = g.jawKick + math.min(CL.speed / CFG.SPRINT, 1) * 10 + (ST.manned and 3 + 3 * math.sin(now * 1.3) or 0)
+    -- Attack mode: mandibles held wide and chattering; flung fully open while the jet fires.
+    if ST.jet then
+        open = open + 24
+    elseif ST.attack then
+        open = open + 12 + math.max(math.sin(now * 9), 0) * 7
+    end
+    H.jaw1:setLocalAngles(Angle(0, -90 + open, 0))
+    H.jaw2:setLocalAngles(Angle(0, -90 - open, 0))
+
+    -- Belly cannon: lowers out of the keel as it deploys, tracks the aim within its arc, and slams back
+    -- on its slide when it fires.
+    local dep = AT.cannonDeploy
+    if dep > 0.002 then
+        local dir = cannonDir(cannonAimAt(now, F2), F2, U2)
+        local recoil = 30 * math.exp(-5 * math.max(now - AT.cannonFireT, 0)) * (now >= AT.cannonFireT and 1 or 0)
+        local pv = CFG.CANNON_PIVOT
+        local pivot = pos2 + F2 * pv.x - R2 * pv.y + U2 * (pv.z + 27 * (1 - math.min(dep, 1)))
+        aim(H.cannon, pivot - dir * recoil, dir:cross(U2):getNormalized(), dir)
+        -- The yoke turns with the barrel's heading but stays level, so only the barrel pitches.
+        local flat = dir - U2 * dir:dot(U2)
+        flat = flat:getLengthSqr() > 0.0001 and flat:getNormalized() or F2
+        aim(H.yoke, pivot, flat:cross(U2):getNormalized(), flat)
+    end
+    return pos2, F2, R2, U2
+end
+
+local function rigAtRest()
+    local g = RIG
+    return not ST.manned and not ST.air and not ST.attack and math.abs(g.bob) + math.abs(g.bobV) < 0.05
+        and math.abs(g.surge) + math.abs(g.surgeV) < 0.05
+        and math.abs(g.pitchV) + math.abs(g.rollV) + math.abs(g.tailYawV) + math.abs(g.tailPitchV) < 0.002
+end
+
+-- Mesh parts run along +X and draw yawed +90, so a part aimed along dir in a plane with normal pn
+-- takes pn as the hologram's forward and pn x dir as its up.
+aim = function(h, at, pn, dir)
+    h:setPos(at)
+    h:setAngles(pn:getAngleEx(pn:cross(dir)))
+end
+
+local function poseLegs(dt, pos, F, R, U)
+    local ease = math.min(dt * 18, 1)
+    for _, leg in ipairs(LEGS) do
+        local h = leg.h
+        local hip = pos + F * leg.hip.x - R * leg.hip.y
+        local toFoot = leg.foot - hip
+        -- The hip turns toward the foot within a fixed arc around its rest heading, eased so it
+        -- cannot flip when the foot passes under it at a corner.
+        local fx, fy = toFoot:dot(F), -toFoot:dot(R)
+        local ta = leg.ra
+        if fx * fx + fy * fy > 1 then
+            local diff = (math.atan2(fy, fx) - leg.ra + math.pi) % (2 * math.pi) - math.pi
+            ta = leg.ra + math.clamp(diff, -0.95, 0.95)
+        end
+        leg.ca = leg.ca + (ta - leg.ca) * ease
+        local cd = F * math.cos(leg.ca) - R * math.sin(leg.ca)
+
+        local a = hip + cd * LEG.COXA
+        local ab = leg.foot - a
+        local d = math.max(ab:getLength(), 1)
+        local ld = ab / d
+        local dc = math.clamp(d, 45, LEG.FEMUR + LEG.TIBIA - 2)
+        local along = (LEG.FEMUR ^ 2 - LEG.TIBIA ^ 2 + dc * dc) / (2 * dc)
+        local rise = math.sqrt(math.max(LEG.FEMUR ^ 2 - along * along, 0))
+        -- Knees point up and out from the body; if the foot lines up with that, keep last frame's bend.
+        local pref = U + cd * 0.35
+        local bend = pref - ld * pref:dot(ld)
+        if bend:getLengthSqr() < 0.01 then bend = leg.bend or U else bend = bend:getNormalized() end
+        -- Ease the knee plane too, then square it to the leg again, so knees swing rather than snap.
+        if leg.bend then
+            bend = leg.bend + (bend - leg.bend) * math.min(dt * 20, 1)
+            bend = bend - ld * bend:dot(ld)
+            bend = bend:getLengthSqr() > 0.0001 and bend:getNormalized() or U
+        end
+        leg.bend = bend
+        local knee = a + ld * along + bend * rise
+        local pn = ld:cross(bend)
+        local sf = (knee - a) / LEG.FEMUR
+        local st = (a + ld * dc - knee) / LEG.TIBIA
+
+        aim(h.coxa, hip, cd:cross(U), cd)
+        aim(h.femur, a, pn, sf)
+        aim(h.tibia, knee, pn, st)
+        -- Lugs on the inside of the knee: the ram spans the bend instead of cutting across it.
+        local p1 = a + sf * LEG.FEMUR_LUG - pn:cross(sf) * LEG.LUG_RISE
+        local p2 = knee + st * LEG.TIBIA_LUG - pn:cross(st) * LEG.LUG_RISE
+        local pd = (p2 - p1):getNormalized()
+        aim(h.sleeve, p1, pn, pd)
+        aim(h.stage, (p1 + p2) / 2, pn, pd)
+        aim(h.rod, p2, pn, -pd)
+    end
+end
+
+---------------------------------------------------------------- build
+
+local function holo(meshName, mat, bound, parent, lp, la)
+    if not hologram.canSpawn() then error("hologram limit reached") end
+    local h = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
+    local brass = Model.meshes[meshName .. "Brass"]
+    if Model.meshes[meshName] then
+        h:setMesh(Model.meshes[meshName])
+        h:setMeshMaterial(mat)
+    elseif brass then
+        h:setMesh(brass)
+        h:setMeshMaterial(Model.matChrome)
+        brass = nil
+    end
+    h:setRenderBounds(Vector(-bound), Vector(bound))
+    if parent then
+        h:setParent(parent)
+        h:setLocalPos(lp)
+        h:setLocalAngles(la or MESH_ANG)
+    end
+    -- The chrome brass rides along as a child at the same place, so it costs nothing per frame.
+    if brass and hologram.canSpawn() then
+        local c = hologram.create(h:getPos(), h:getAngles(), CUBE)
+        c:setMesh(brass)
+        c:setMeshMaterial(Model.matChrome)
+        c:setRenderBounds(Vector(-bound), Vector(bound))
+        c:setParent(h)
+        c:setLocalPos(Vector())
+        c:setLocalAngles(Angle())
+        BRASS[h] = c
+    end
+    return h
+end
+
+local function buildAll()
+    Model.build()
+    local H = CL.holo
+    if not hologram.canSpawn() then error("hologram limit reached") end
+    H.root = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
+    H.root:setNoDraw(true)
+    H.body = holo("body", Model.matLit, 180, H.root, Vector())
+    H.cab = holo("cab", Model.matLit, 120, H.root, Vector())
+    H.glow = holo("glow", Model.matGlow, 180, H.root, Vector())
+    H.lamps = holo("lamps", Model.matGlow, 180, H.root, Vector())
+    hide(H.lamps, not (ST.lamps or ST.attack))
+    H.boiler = holo("boiler", Model.matLit, 230, H.root, Model.waist)
+    H.fire = holo("fire", Model.matGlow, 230, H.boiler, Vector(), Angle())
+    -- Its bounds are measured from the boiler's origin, and the door sits at the far end of the boiler.
+    H.hatch = holo("hatch", Model.matLit, 230, H.boiler, Vector(), Angle())
+    H.jaw1 = holo("jaw1", Model.matLit, 60, H.root, Model.jawPos[1])
+    H.jaw2 = holo("jaw2", Model.matLit, 60, H.root, Model.jawPos[2])
+    CL.teeth = {
+        holo("jaw1Teeth", Model.matLit, 60, H.jaw1, STOW.teeth[1], Angle()),
+        holo("jaw2Teeth", Model.matLit, 60, H.jaw2, STOW.teeth[2], Angle()),
+    }
+    for _, h in ipairs(CL.teeth) do hide(h, true) end
+    coroutine.yield()
+    for i = 1, 2 do CL.gears[i] = holo("gear", Model.matLit, 40, H.root, Model.gearPos[i]) end
+    CL.pinions = {}
+    for i = 1, 2 do CL.pinions[i] = holo("pinion", Model.matLit, 20, H.root, Model.pinionPos[i]) end
+    CL.mech = {}
+    for i = 1, 2 do
+        CL.mech[i] = {
+            rod = holo("conrod", Model.matLit, 60, H.root, Vector()),
+            prod = holo("prod", Model.matLit, 45, H.root, Vector(), YL:getAngleEx(YL:cross(XL))),
+        }
+    end
+    H.gov = holo("gov", Model.matLit, 40, H.root, Model.govPos, Angle())
+    H.cannon = holo("cannon", Model.matLit, 130)
+    hide(H.cannon, true)
+    H.yoke = holo("cannonYoke", Model.matLit, 40)
+    hide(H.yoke, true)
+    posePistons()
+    local pos, F, R, U = P.pos, P.F, P.R, P.U
+    for _, leg in ipairs(LEGS) do
+        leg.h = {
+            coxa = holo("coxa", Model.matLit, 60), femur = holo("femur", Model.matLit, 150),
+            tibia = holo("tibia", Model.matLit, 190), sleeve = holo("sleeve", Model.matLit, 50),
+            stage = holo("stage", Model.matLit, 30), rod = holo("rod", Model.matLit, 50),
+        }
+        leg.h.spikes = holo("femurBlades", Model.matLit, 150, leg.h.femur, STOW.spikes, Angle())
+        leg.h.blades = holo("tibiaBlades", Model.matLit, 190, leg.h.tibia, STOW.blades, Angle())
+        hide(leg.h.spikes, true)
+        hide(leg.h.blades, true)
+        leg.foot = plantTarget(leg, pos, F, R, U, Vector())
+        coroutine.yield()
+    end
+    setupFX()
+    CL.ready = true
+    AT.red = nil
+    setRed(ST.attack)
+    applyLook()
+end
+
+local function canBuild()
+    return hasPermission("hologram.create") and hasPermission("mesh") and hasPermission("material.create")
+        and hasPermission("render.offscreen")
+end
+
+hook.add("renderoffscreen", "sspider_atlas", function() Model.paint() end)
+
+hook.add("think", "sspider_build", function()
+    if not CL.thread then
+        if not canBuild() or not isValid(chip()) then return end
+        CL.thread = coroutine.create(buildAll)
+    end
+    if timer.systime() < (Model.restUntil or 0) or cpuAverage() > cpuMax() * 0.4 then return end
+    local slice = math.min(cpuMax() * 0.15, cpuMax() * 0.6 - (cpuTotalAverage() - cpuAverage()))
+    if slice < cpuMax() * 0.03 then return end
+    Model.slice = slice
+    while cpuUsed() < slice do
+        if coroutine.status(CL.thread) == "dead" then
+            hook.remove("think", "sspider_build")
+            return
+        end
+        local ok, err = pcall(coroutine.resume, CL.thread)
+        if not ok then
+            hook.remove("think", "sspider_build")
+            if player() == owner() then
+                print("Steam Spider build failed: " .. (type(err) == "table" and tostring(err.message) or tostring(err)))
+            end
+            return
+        end
+    end
+end)
+
+---------------------------------------------------------------- frame
+
+local function samplePose()
+    local t = timer.systime()
+    local pos, ang = chip():getPos(), chip():getAngles()
+    local buf = P.buf
+    local last = buf[#buf]
+    if not last or pos:getDistanceSqr(last.pos) > 0.000001 or ang ~= last.ang then
+        if last then
+            local since = t - last.t
+            -- After a rest the old pose held until now, so it is re-stamped instead of stretched.
+            if since < 0.1 then P.gap = P.gap + (since - P.gap) * 0.1 else last.t = t - P.gap end
+        end
+        buf[#buf + 1] = { t = t, pos = pos, ang = ang, F = ang:getForward(), U = ang:getUp() }
+        if #buf > 8 then table.remove(buf, 1) end
+    end
+    local at = t - P.gap * 1.5
+    local a, b = buf[1], buf[1]
+    for i = #buf, 1, -1 do
+        if buf[i].t <= at then
+            a, b = buf[i], buf[i + 1] or buf[i]
+            break
+        end
+    end
+    local f = b.t > a.t and math.clamp((at - a.t) / (b.t - a.t), 0, 1) or 0
+    local U = (a.U + (b.U - a.U) * f):getNormalized()
+    local F = a.F + (b.F - a.F) * f
+    F = (F - U * F:dot(U)):getNormalized()
+    P.pos, P.F, P.U, P.R = a.pos + (b.pos - a.pos) * f, F, U, F:cross(U)
+end
+
+hook.add("think", "sspider_frame", function()
+    local now = timer.curtime()
+    -- Riding means HUD-connected and actually seated; a connected HUD alone never takes the camera.
+    local riding = CL.hudOn and player():inVehicle()
+    if riding and not CL.riding then
+        CL.mountT = now
+        Cam.up, Cam.fwd, Cam.pitch, Cam.pivot = P.U, P.F, 18, P.pos
+        CL.camFilter = { chip(), player(), player():getVehicle() }
+    end
+    CL.riding = riding
+    if not CL.ready then
+        if now >= CL.nextHello and isValid(owner()) then
+            CL.nextHello = now + 2
+            net.start("sspider_hello")
+            net.send()
+        end
+        return
+    end
+    local dt = math.max(timer.frametime(), 0.001)
+    samplePose()
+    local pos, F, R, U = P.pos, P.F, P.R, P.U
+    CL.vel = CL.vel + ((pos - CL.lastPos) / dt - CL.vel) * math.min(dt * 12, 1)
+    CL.speed = CL.vel:getLength()
+    local moved = pos:getDistanceSqr(CL.lastPos) > 0.0004 or F:dot(CL.lastFwd) < 0.999999
+    CL.lastPos, CL.lastFwd = pos, F
+    if FX.bass and now < (FX.bassUntil or 0) then pcall(FX.bass.setPos, FX.bass, W(Model.whistlePos)) end
+    -- The firebox door swings open about its hinge line, which is mapped into the boiler hologram's frame.
+    local hatch = ST.hatch and 1 or 0
+    if CL.hatchA ~= hatch then
+        CL.hatchA = CL.hatchA + math.clamp(hatch - CL.hatchA, -dt * 1.6, dt * 1.6)
+        local into = Angle(0, 90, 0)
+        local hinge, axis = Model.hatchHinge:getRotated(into), Model.hatchAxis:getRotated(into)
+        local ang = Angle():rotateAroundAxis(axis, -100 * CL.hatchA)
+        CL.holo.hatch:setLocalPos(hinge - localToWorld(hinge, Angle(), Vector(), ang))
+        CL.holo.hatch:setLocalAngles(ang)
+        if CL.hatchA == hatch then
+            local path = pick(SND.clack)
+            if path then one(path, 75, hatch == 1 and 120 or 90, 0.6) end
+        end
+    end
+
+    -- Piston chug: silent at rest and in the air, fading in with ground speed while the loop's rate
+    -- climbs from a slow labouring beat to a fast sprint rhythm. Volume eases so stops wind down.
+    local chug = FX.chug
+    if chug and now >= (FX.chugT or 0) and chug:isValid() then
+        local step = now - (FX.chugT or now)
+        FX.chugT = now + 0.05
+        local spd = ST.air and 0 or CL.speed
+        local want = math.clamp((spd - 18) / 260, 0, 1) * (ST.crouch and 0.75 or 1)
+        FX.chugVol = FX.chugVol + (want - FX.chugVol) * math.min(step * (want > FX.chugVol and 5 or 2.5), 1)
+        if FX.chugVol > 0.01 then
+            if not FX.chugOn then
+                FX.chugOn = true
+                chug:play()
+            end
+            chug:setPos(pos)
+            chug:setVolume(FX.chugVol * 6 * VOLUME)
+            chug:setPitch(math.clamp(0.72 + spd / 620 * 1.18, 0.72, 1.95) * (ST.crouch and 0.92 or 1))
+        elseif FX.chugOn then
+            FX.chugOn = false
+            chug:setVolume(0)
+            chug:pause()
+        end
+    end
+
+    -- Viewers share one CPU budget (6 ms by default) across all of the owner's chips, so the animation
+    -- rate backs off with distance and under load. The rider always gets every frame.
+    local load = cpuTotalAverage() / cpuMax()
+    if load > 0.5 then
+        CL.gov = math.min(CL.gov + 0.01, 0.25)
+    elseif load < 0.3 then
+        CL.gov = math.max(CL.gov - 0.0015, 0)
+    end
+    -- Near the quota every frame is skipped, rider included: a held pose beats the chip erroring out.
+    if load > 0.8 then return end
+    local d2 = pos:getDistanceSqr(eyePos())
+    local band = (d2 > 8000 * 8000 and 1 / 10) or (d2 > 5000 * 5000 and 1 / 20) or (d2 > 2500 * 2500 and 1 / 40) or 1 / 60
+    local interval = CL.riding and 0 or math.max(band, CL.gov)
+    if now - CL.animT >= interval then
+        local step = math.clamp(now - CL.animT, 0.001, 0.1)
+        CL.animT = now
+        stepLegs(now, step, pos, F, R, U)
+        if moved or CL.dirty or not rigAtRest() then
+            CL.dirty = false
+            poseLegs(step, animateRig(now, step, pos, F, R, U))
+        end
+        if CL.speed > 5 or PW.eng > 0.01 then
+            CL.gearSpin = (CL.gearSpin + (CL.speed * 1.4 + 40 * PW.eng) * step) % 360
+            for i = 1, 2 do CL.gears[i]:setLocalAngles(Angle(0, -90, CL.gearSpin)) end
+            -- The pinion turns the other way, faster by the tooth ratio, so the two stay meshed.
+            local pin = (-CL.gearSpin * Model.pinionRatio) % 360
+            for i = 1, 2 do CL.pinions[i]:setLocalAngles(Angle(0, -90, pin)) end
+            posePistons()
+        end
+    end
+    ambientFX(now, pos, U)
+
+    CL.lockSearch(now)
+    if CL.riding and now >= CL.nextAim and isValid(owner()) then
+        CL.nextAim = now + 0.05
+        -- The full view direction, pitch included, so the cannon can aim up and down.
+        local p = math.rad(Cam.pitch)
+        local view = Cam.fwd * math.cos(p) - Cam.up * math.sin(p)
+        CL.viewDir = view
+        net.start("sspider_aim")
+        net.writeFloat(view.x)
+        net.writeFloat(view.y)
+        net.writeFloat(view.z)
+        net.send(nil, true)
+    end
+end)
+
+net.receive("sspider_coal", function() CL.coal = net.readUInt(7) / 100 end)
+
+net.receive("sspider_state", function() applyFlags(net.readUInt(10)) end)
+net.receive("sspider_fx", function()
+    local kind = net.readUInt(4)
+    if kind == FX_KIND.SQUARE then
+        CL.squareT = timer.curtime() + 5
+        return
+    elseif kind == FX_KIND.STOKE then
+        -- A lump goes in: a gout of sparks out of the firebox and a coal-shovel crunch.
+        local at = net.readVector()
+        local path = pick(SND.stoke)
+        if path then pcall(sound.emitSound, path, at, 80, math.random(80, 100), 0.9 * VOLUME) end
+        for _ = 1, 10 do ember(at, -P.F * math.rand(40, 120) + P.U * math.rand(60, 160) + P.R * math.rand(-60, 60)) end
+        return
+    elseif kind == FX_KIND.CHARGE then
+        local now = timer.curtime()
+        AT.cannonAim, AT.cannonT, AT.cannonReady = net.readVector(), now, now + CFG.CANNON_COOLDOWN
+        local path = pick(SND.clack)
+        if path then one(path, 90, 50, 1) end
+        RIG.bobV = RIG.bobV - 90
+        return
+    elseif kind == FX_KIND.FIRE then
+        local muzzle = net.readVector()
+        cannonFire(muzzle, net.readVector(), timer.curtime())
+        return
+    end
+    local at = (kind == FX_KIND.SLAM or kind == FX_KIND.BITE or kind == FX_KIND.HIT) and net.readVector() or nil
+    burst(kind, at)
+end)
+
+net.receive("sspider_role", function()
+    CL.gunnerSeat = net.readBool()
+    CL.mountT = timer.curtime()
+end)
+
+net.receive("sspider_prey", function()
+    CL.prey = net.readBool() and net.readEntity() or nil
+end)
+
+-- The rider's client finds the living target nearest its aim and asks the server to lock it; the server checks.
+local function lockSearch(now)
+    if not CL.riding or CL.gunnerSeat or not ST.attack then
+        CL.lockAsked = nil
+        return
+    end
+    if now < (CL.lockT or 0) or not CL.viewDir then return end
+    CL.lockT = now + 0.2
+    local me = player()
+    local function alive(e)
+        return e ~= me and ((e:isPlayer() and e:isAlive()) or e:isNPC() or e:isNextBot())
+    end
+    local best, bestDot = nil, 0
+    local ok, found = pcall(find.inCone, P.pos, CL.viewDir, 3000, 0.95, alive)
+    if not ok then return end
+    for _, e in ipairs(found) do
+        local d = (e:obbCenterW() - P.pos):getNormalized():dot(CL.viewDir)
+        if d > bestDot and not trace.line(P.pos, e:obbCenterW(), { chip(), me }, MASK.SOLID_BRUSHONLY).Hit then
+            best, bestDot = e, d
+        end
+    end
+    if best ~= CL.lockAsked then
+        CL.lockAsked = best
+        net.start("sspider_lockreq")
+        net.writeBool(best ~= nil)
+        if best then net.writeEntity(best) end
+        net.send()
+    end
+end
+CL.lockSearch = lockSearch
+
+net.receive("sspider_lock", function()
+    CL.lock = net.readBool() and net.readEntity() or nil
+end)
+
+-- F and the middle mouse button are not keys the server reliably sees from a seat, so the rider's
+-- client reports them.
+hook.add("inputPressed", "sspider_mode", function(button)
+    if not CL.riding or player():isTyping() or not isValid(owner()) then return end
+    if button == KEY.F then
+        net.start("sspider_mode")
+        net.send()
+    elseif button == MOUSE.MIDDLE and ST.attack and timer.curtime() - AT.modeT >= CFG.ARM_TIME + 0.6 then
+        -- Holding the button drops the camera into the gunner's view; letting go fires.
+        CL.gunner = true
+    end
+end)
+
+hook.add("inputReleased", "sspider_fire", function(button)
+    if button ~= MOUSE.MIDDLE or not CL.gunner then return end
+    CL.gunner = false
+    if CL.riding and ST.attack and isValid(owner()) then
+        -- The shot locks onto whatever sits dead centre of the screen at release: trace from the camera
+        -- itself, not the muzzle, so the reticle and the landing point are the same spot.
+        if not CL.viewOrigin then return end
+        local filter = { chip(), player(), player():getVehicle() }
+        local hit = trace.line(CL.viewOrigin, CL.viewOrigin + CL.viewAim * 8000, filter, MASK.SHOT).HitPos
+        net.start("sspider_fire")
+        net.writeVector(hit)
+        net.send()
+    end
+end)
+
+---------------------------------------------------------------- camera
+
+local function rotate(v, k, c, s) return v * c + k:cross(v) * s + k * (k:dot(v) * (1 - c)) end
+
+-- The camera's up eases toward the machine's up and carries its heading by the same rotation,
+-- so the surface underfoot always reads as the horizon and the view never snaps.
+local function camFollow(dt)
+    local target = P.U
+    local nu = Cam.up + (target - Cam.up) * (1 - math.exp(-7 * dt))
+    local len = nu:getLength()
+    nu = len > 0.001 and nu / len or target
+    local axis = Cam.up:cross(nu)
+    local s = axis:getLength()
+    if s > 0.00001 then Cam.fwd = rotate(Cam.fwd, axis / s, Cam.up:dot(nu), s) end
+    Cam.up = nu
+    local f = Cam.fwd - nu * Cam.fwd:dot(nu)
+    local fl = f:getLength()
+    Cam.fwd = fl > 0.001 and f / fl or P.F
+end
+
+hook.add("hudconnected", "sspider_mount", function(_, ply)
+    if ply == player() then CL.hudOn = true end
+end)
+
+hook.add("huddisconnected", "sspider_dismount", function(_, ply)
+    if ply == player() then CL.hudOn, CL.riding = false, false end
+end)
+
+hook.add("mousemoved", "sspider_look", function(x, y)
+    if not CL.riding then return end
+    local a = math.rad(-x * 0.03)
+    Cam.fwd = (Cam.fwd * math.cos(a) + Cam.up:cross(Cam.fwd) * math.sin(a)):getNormalized()
+    Cam.pitch = math.clamp(Cam.pitch + y * 0.03, -55, 75)
+    return true
+end)
+
+hook.add("mouseWheeled", "sspider_zoom", function(delta)
+    if CL.riding then Cam.dist = math.clamp(Cam.dist - delta * 30, 220, 640) end
+end)
+
+hook.add("calcview", "sspider_view", function(_, _, fov, znear, zfar)
+    if not CL.riding or not player():inVehicle() or not hasPermission("render.calcview") then return end
+    local dt = math.max(timer.frametime(), 0.001)
+    camFollow(dt)
+    -- While arming, the view eases out to a wide, low three-quarter angle so the blades read, then
+    -- settles back to where the rider was looking.
+    local cine, t = 0, timer.curtime() - AT.modeT
+    -- It holds about 1.5 s past the stamp so the strike and its dust play out before easing back.
+    local shotEnd = CFG.ARM_TIME + 2
+    if AT.arming and ST.attack and t < shotEnd then
+        cine = math.min(t / 0.5, 1) * math.clamp((shotEnd - t) / 0.7, 0, 1)
+        cine = cine * cine * (3 - 2 * cine)
+    end
+    -- The arming shot is a low action angle from ahead, about 5 degrees off the nose, looking up at the
+    -- machine; the swing is measured from the rider's own heading so it turns the short way round.
+    local swing = 0
+    if cine > 0 then
+        local ca = math.rad(5)
+        local look = (P.F * math.cos(ca) + P.U:cross(P.F) * math.sin(ca)) * -1
+        look = look - Cam.up * look:dot(Cam.up)
+        swing = math.atan2(Cam.fwd:cross(look):dot(Cam.up), Cam.fwd:dot(look)) * cine
+    end
+    local fwd = Cam.fwd * math.cos(swing) + Cam.up:cross(Cam.fwd) * math.sin(swing)
+    local p = math.rad(Cam.pitch + (-10 - Cam.pitch) * cine)
+    local dir = fwd * math.cos(p) - Cam.up * math.sin(p)
+    local viewUp = Cam.up * math.cos(p) + fwd * math.sin(p)
+    -- The pivot trails the machine a little and rides half of its bob, so jolts reach the rider softened.
+    Cam.pivot = Cam.pivot + (P.pos - Cam.pivot) * math.min(dt * 18, 1)
+    local pivot = Cam.pivot + Cam.up * (70 + RIG.bob * 0.5)
+    local want = pivot - dir * (Cam.dist + 70 * cine)
+    local tr = trace.hull(pivot, want, Vector(-6, -6, -6), Vector(6, 6, 6), CL.camFilter, MASK.SOLID_BRUSHONLY)
+    local origin = tr.Hit and tr.HitPos + tr.HitNormal * 4 or want
+    -- Gunner's view: while the cannon button is held the camera slides to a low spot just ahead of the
+    -- head, clear of the body, and zooms in down the aim so the reticle sits on open ground.
+    if not ST.attack then CL.gunner = false end
+    CL.gunW = (CL.gunW or 0) + ((CL.gunner and 1 or 0) - (CL.gunW or 0)) * math.min(dt * 9, 1)
+    if CL.gunW > 0.001 then
+        local front = P.pos + P.F * 172 + P.U * 14
+        local clear = trace.hull(P.pos + P.U * 14, front, Vector(-6, -6, -6), Vector(6, 6, 6), CL.camFilter, MASK.SOLID_BRUSHONLY)
+        local gun = clear.Hit and clear.HitPos + clear.HitNormal * 4 or front
+        origin = origin + (gun - origin) * CL.gunW
+    end
+    -- The unshaken camera ray: screen centre, which is where the cannon fires.
+    CL.viewOrigin, CL.viewAim = origin, dir
+    if ST.attack then
+        local hit = trace.line(origin, origin + dir * 8000, CL.camFilter, MASK.SHOT)
+        CL.viewHit, CL.viewHitSolid = hit.HitPos, hit.Hit and not hit.HitSky
+    end
+    AT.shake = AT.shake * math.exp(-4 * dt)
+    if AT.shake > 0.01 then
+        origin = origin + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)) * (AT.shake * 9)
+    end
+    local kick = (ST.sprint and CL.speed > CFG.WALK and 8 or 0) + (ST.attack and 4 or 0) + (ST.jet and AT.jetKicked and 7 or 0)
+    -- The strike: the view tightens as it winds up, then punches out on impact and settles.
+    local now = timer.curtime()
+    local st = now - AT.slamT
+    if st >= 0 and st < CFG.SLAM_WIND then kick = kick - 9 * (st / CFG.SLAM_WIND) end
+    local since = now - (AT.slamHitT or -100)
+    if since >= 0 and since < 0.6 then kick = kick + 16 * (1 - since / 0.6) end
+    CL.fovKick = CL.fovKick + (kick - CL.fovKick) * math.min(dt * 5, 1)
+    return { origin = origin, angles = dir:getAngleEx(viewUp), fov = fov + CL.fovKick - 40 * CL.gunW, znear = znear, zfar = zfar,
+        drawviewer = true }
+end)
+
+---------------------------------------------------------------- gauges
+
+-- Brass sight glass for the cannon's gunner view: a round eyepiece in a riveted brass bezel, an amber-tinted
+-- lens that darkens toward its edge, engraved crosshairs with range ticks, and a dark mask beyond the glass.
+-- The ring polygons are built once per screen size.
+local SIGHT = {}
+local function ringPolys(cx, cy, r1, r2, segs)
+    local polys = {}
+    for i = 0, segs - 1 do
+        local a1, a2 = i / segs * math.pi * 2, (i + 1) / segs * math.pi * 2
+        local c1, s1, c2, s2 = math.cos(a1), math.sin(a1), math.cos(a2), math.sin(a2)
+        polys[i + 1] = {
+            { x = cx + c1 * r1, y = cy + s1 * r1 }, { x = cx + c1 * r2, y = cy + s1 * r2 },
+            { x = cx + c2 * r2, y = cy + s2 * r2 }, { x = cx + c2 * r1, y = cy + s2 * r1 },
+        }
+    end
+    return polys
+end
+
+local function drawSight(w, h, now, k)
+    if SIGHT.w ~= w or SIGHT.h ~= h then
+        local cx, cy, r = w / 2, h / 2, h * 0.4
+        -- The vignette: a base darkening just outside the bezel, then rings that deepen it toward the
+        -- screen corners.
+        local far = math.sqrt(w * w + h * h) / 2 + 20
+        local layers = { { 150, ringPolys(cx, cy, r + 15, far, 48) } }
+        for i = 1, 5 do layers[#layers + 1] = { 26, ringPolys(cx, cy, r + 15 + (far - r - 15) * i / 6, far, 48) } end
+        SIGHT = { w = w, h = h, cx = cx, cy = cy, r = r, scratches = {}, layers = layers, bezel = ringPolys(cx, cy, r - 1, r + 15, 72) }
+        for i = 1, 6 do
+            local a, d, len = math.rand(0, math.pi * 2), math.rand(0.15, 0.85) * r, math.rand(0.05, 0.18) * r
+            local px, py, t = cx + math.cos(a) * d, cy + math.sin(a) * d, math.rand(0, math.pi)
+            SIGHT.scratches[i] = { px, py, px + math.cos(t) * len, py + math.sin(t) * len }
+        end
+    end
+    local cx, cy, r = SIGHT.cx, SIGHT.cy, SIGHT.r
+    -- The glass: amber tint, darkening toward the rim, a soft highlight and a few fine scratches.
+    render.setRGBA(120, 84, 34, 34 * k)
+    render.drawFilledCircle(cx, cy, r)
+    for i = 0, 23 do
+        render.setRGBA(14, 10, 6, (6 + i * 7) * k)
+        render.drawCircle(cx, cy, r - 24 + i)
+    end
+    render.setRGBA(255, 244, 220, 12 * k)
+    render.drawFilledCircle(cx - r * 0.42, cy - r * 0.48, r * 0.15)
+    render.setRGBA(255, 240, 210, 16 * k)
+    for _, sc in ipairs(SIGHT.scratches) do render.drawLine(sc[1], sc[2], sc[3], sc[4]) end
+    -- Engraved reticle: crosshairs with a gap, a heavier lower post, stadia ticks and range ticks.
+    render.setRGBA(28, 20, 12, 235 * k)
+    for o = -1, 0 do
+        render.drawLine(cx - r + 14, cy + o, cx - 12, cy + o)
+        render.drawLine(cx + 12, cy + o, cx + r - 14, cy + o)
+        render.drawLine(cx + o, cy - r + 14, cx + o, cy - 12)
+    end
+    render.drawRect(cx - 2, cy + 12, 4, r - 26)
+    render.drawCircle(cx, cy, 6)
+    render.drawCircle(cx, cy, r * 0.3)
+    for i = 1, 7 do
+        local x, th = r * i / 8, i % 2 == 0 and 9 or 5
+        render.drawLine(cx - x, cy - th, cx - x, cy + th)
+        render.drawLine(cx + x, cy - th, cx + x, cy + th)
+    end
+    for i = 1, 4 do
+        local y, hw = cy + r * 0.12 * i, 16 - i * 2.5
+        render.drawRect(cx - hw, y - 1, hw * 2, 2)
+    end
+    -- Readouts engraved in brass inside the glass.
+    render.setRGBA(226, 186, 110, 230 * k)
+    render.setFont(HUD.small)
+    if CL.viewHit and CL.viewHitSolid then
+        render.drawSimpleText(cx + r * 0.35, cy + r * 0.62, string.format("RANGE  %d m", math.floor(CL.viewHit:getDistance(P.pos) * 0.019)),
+            TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    end
+    local reload = AT.cannonReady - now
+    render.drawSimpleText(cx - r * 0.35, cy + r * 0.62, reload > 0 and string.format("LOADING  %.1f", reload) or "LOADED",
+        TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    -- The vignette beyond the eyepiece, then the brass bezel with its bright lip and rivets. drawPoly uses
+    -- whatever texture was bound last (here the font), so reset to a plain material first.
+    render.setMaterial()
+    for _, layer in ipairs(SIGHT.layers) do
+        render.setRGBA(8, 6, 4, layer[1] * k)
+        for _, poly in ipairs(layer[2]) do render.drawPoly(poly) end
+    end
+    render.setRGBA(138, 102, 44, 255 * k)
+    for _, poly in ipairs(SIGHT.bezel) do render.drawPoly(poly) end
+    render.setRGBA(214, 172, 92, 255 * k)
+    for i = 0, 1 do render.drawCircle(cx, cy, r + 12 + i) end
+    render.setRGBA(52, 36, 16, 255 * k)
+    for i = 0, 2 do render.drawCircle(cx, cy, r - 1 + i) end
+    for i = 1, 10 do
+        local a = (i - 0.5) / 10 * math.pi * 2
+        local x, y = cx + math.cos(a) * (r + 7), cy + math.sin(a) * (r + 7)
+        render.setRGBA(78, 56, 24, 255 * k)
+        render.drawFilledCircle(x, y, 3.2)
+        render.setRGBA(236, 196, 120, 255 * k)
+        render.drawFilledCircle(x - 1, y - 1, 1.2)
+    end
+end
+
+-- Brass instrument kit: everything is layered filled shapes, so nothing depends on a material.
+local function rivetAt(x, y)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(x + 0.6, y + 0.8, 3.4)
+    render.setColor(HUD.brassHi)
+    render.drawFilledCircle(x, y, 2.8)
+    render.setColor(HUD.shine)
+    render.drawFilledCircle(x - 0.8, y - 0.9, 1.2)
+end
+
+-- A riveted brass plate with a dark recessed face; red-lacquered in attack mode.
+local function brassPlate(x, y, w, hh, recess)
+    render.setColor(HUD.brassDeep)
+    render.drawRoundedBox(8, x - 2, y - 2, w + 4, hh + 4)
+    render.setColor(HUD.brassLo)
+    render.drawRoundedBox(7, x, y, w, hh)
+    render.setColor(HUD.brass)
+    render.drawRoundedBox(6, x + 2, y + 2, w - 4, hh - 5)
+    render.setColor(HUD.shine)
+    render.drawRect(x + 8, y + 3, w - 16, 2)
+    if recess then
+        render.setColor(ST.attack and HUD.ragePlate or HUD.iron)
+        render.drawRoundedBox(4, x + 9, y + 9, w - 18, hh - 18)
+    end
+    rivetAt(x + 6, y + 6) rivetAt(x + w - 6, y + 6) rivetAt(x + 6, y + hh - 6) rivetAt(x + w - 6, y + hh - 6)
+end
+
+-- A brass-bezelled dial with a cream face, ticks over a 240 degree sweep, an optional red zone and a needle.
+local function dial(cx, cy, r, frac, ticks, redFrom, label)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(cx + 1, cy + 2, r + 9)
+    render.setColor(HUD.brassLo)
+    render.drawFilledCircle(cx, cy, r + 8)
+    render.setColor(HUD.brass)
+    render.drawFilledCircle(cx, cy, r + 5)
+    render.setColor(HUD.brassHi)
+    for i = 0, 1 do render.drawCircle(cx, cy, r + 5 - i) end
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(cx, cy, r + 1)
+    render.setColor(HUD.face)
+    render.drawFilledCircle(cx, cy, r)
+    for k = 0, 7 do
+        local a = k / 8 * math.pi * 2 + 0.39
+        rivetAt(cx + math.cos(a) * (r + 5), cy + math.sin(a) * (r + 5))
+    end
+    if redFrom then
+        render.setColor(HUD.redZone)
+        for s = 0, 18 do
+            local a = math.rad(150 + 240 * (redFrom + (1 - redFrom) * s / 18))
+            local c, sn = math.cos(a), math.sin(a)
+            for o = 0, 3 do render.drawLine(cx + c * (r - 4 - o), cy + sn * (r - 4 - o), cx + c * (r - 5 - o) + sn, cy + sn * (r - 5 - o) - c) end
+        end
+    end
+    render.setColor(HUD.ink)
+    for i = 0, ticks do
+        local a = math.rad(150 + 240 * i / ticks)
+        local c, sn = math.cos(a), math.sin(a)
+        local inner = (i % 2 == 0) and r - 13 or r - 8
+        render.drawLine(cx + c * inner, cy + sn * inner, cx + c * (r - 3), cy + sn * (r - 3))
+    end
+    if label then
+        render.setFont(HUD.tag)
+        render.drawSimpleText(cx, cy - r * 0.38, label, TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    end
+    local a = math.rad(150 + 240 * math.clamp(frac, 0, 1))
+    local nx, ny = math.cos(a), math.sin(a)
+    render.setColor(ST.attack and HUD.rage or HUD.redZone)
+    for o = -1, 1 do
+        render.drawLine(cx - nx * r * 0.18 - ny * o, cy - ny * r * 0.18 + nx * o, cx + nx * (r - 9) - ny * o, cy + ny * (r - 9) + nx * o)
+    end
+    render.setColor(HUD.brassLo)
+    render.drawFilledCircle(cx, cy, r * 0.11 + 2)
+    render.setColor(HUD.brassHi)
+    render.drawFilledCircle(cx, cy, r * 0.11)
+end
+
+-- A glass indicator lamp in a brass bezel, with its name engraved beneath.
+local function lamp(x, y, on, col, label, engraved)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(x, y + 1, 12)
+    render.setColor(HUD.brass)
+    render.drawFilledCircle(x, y, 11)
+    render.setColor(on and col or HUD.glass)
+    render.drawFilledCircle(x, y, 7.5)
+    if on then
+        render.setColor(HUD.shine)
+        render.drawFilledCircle(x - 2.5, y - 2.5, 2.6)
+    end
+    render.setColor(engraved and HUD.ink or HUD.cream)
+    render.setFont(HUD.tag)
+    render.drawSimpleText(x, y + 20, label, TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+end
+
+-- A horizontal sight-glass tube that fills as a weapon recharges, with a lamp that lights when it is ready.
+local function chargeTube(x, y, w, frac, label)
+    render.setColor(HUD.brassLo)
+    render.drawRoundedBox(7, x - 3, y - 3, w + 6, 20)
+    render.setColor(HUD.glass)
+    render.drawRoundedBox(5, x, y, w, 14)
+    render.setColor(frac >= 1 and HUD.rage or HUD.amber)
+    if frac > 0.02 then render.drawRoundedBox(5, x + 1, y + 2, (w - 2) * math.min(frac, 1), 10) end
+    render.setColor(HUD.shine)
+    render.drawRect(x + 4, y + 2, w - 8, 2)
+    for i = 1, 3 do
+        render.setColor(HUD.brass)
+        render.drawRect(x + w * i / 4 - 1, y - 3, 2, 20)
+    end
+    render.setColor(HUD.cream)
+    render.setFont(HUD.tag)
+    render.drawSimpleText(x, y - 12, label, TEXT_ALIGN.LEFT, TEXT_ALIGN.CENTER)
+    render.drawSimpleText(x + w, y - 12, frac >= 1 and "READY" or "CHARGING", TEXT_ALIGN.RIGHT, TEXT_ALIGN.CENTER)
+end
+
+hook.add("drawhud", "sspider_gauges", function()
+    if not CL.riding then return end
+    local w, h = render.getGameResolution()
+    local now = timer.curtime()
+    local cx = w / 2
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    if ST.attack then
+        -- A slow red pulse at the screen edges.
+        local a = 34 + math.sin(now * 3) * 16
+        for i = 0, 5 do
+            render.setRGBA(200, 16, 10, a * (1 - i / 6))
+            render.drawRectFast(0, i * 10, w, 10)
+            render.drawRectFast(0, h - (i + 1) * 10, w, 10)
+            render.drawRectFast(i * 10, 0, 10, h)
+            render.drawRectFast(w - (i + 1) * 10, 0, 10, h)
+        end
+        -- The engraved nameplate up top; while arming, a pressure tube fills beneath the stage name.
+        local arm = math.min((now - AT.modeT) / CFG.ARM_TIME, 1)
+        brassPlate(cx - 150, 18, 300, arm < 1 and 84 or 52, true)
+        render.setColor(HUD.rage)
+        render.setFont(HUD.big)
+        render.drawSimpleText(cx, 44, arm < 1 and "ARMING" or "ATTACK MODE", TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+        if arm < 1 then
+            local t, label = now - AT.modeT, ""
+            for _, stage in ipairs(HUD.stages) do
+                if t < stage[1] then
+                    label = stage[2]
+                    break
+                end
+            end
+            chargeTube(cx - 120, 76, 240, arm, label)
+        end
+        if arm >= 1 and CL.viewOrigin and (CL.gunW or 0) < 0.4 then
+            -- The cannon reticle is fixed dead centre: the shot lands on whatever sits under it.
+            local sx, sy = w / 2, h / 2
+            render.setColor((AT.cannonReady - now) > 0 and HUD.cream or HUD.rage)
+            for o = 0, 1 do render.drawCircle(sx, sy, 14 + o) end
+            render.drawLine(sx - 24, sy, sx - 8, sy)
+            render.drawLine(sx + 8, sy, sx + 24, sy)
+            render.drawLine(sx, sy - 24, sx, sy - 8)
+            render.drawLine(sx, sy + 8, sx, sy + 24)
+            render.drawRect(sx - 1, sy - 1, 2, 2)
+            if CL.viewHit and CL.viewHitSolid then
+                render.setFont(HUD.small)
+                render.drawSimpleText(sx, sy + 38, string.format("%dm", math.floor(CL.viewHit:getDistance(P.pos) * 0.019)),
+                    TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+            end
+        end
+        local t = CL.lock
+        if isValid(t) then
+            local sp = (t:getPos() + Vector(0, 0, 40)):toScreen()
+            if sp.visible then
+                local dist = t:getPos():getDistance(P.pos)
+                local sz = math.clamp(9000 / math.max(dist, 1), 22, 90)
+                local x, y, l = sp.x, sp.y, sz * 0.35
+                render.setColor(HUD.rage)
+                for o = 0, 1 do
+                    local d = sz + o
+                    render.drawLine(x - d, y - d, x - d + l, y - d) render.drawLine(x - d, y - d, x - d, y - d + l)
+                    render.drawLine(x + d, y - d, x + d - l, y - d) render.drawLine(x + d, y - d, x + d, y - d + l)
+                    render.drawLine(x - d, y + d, x - d + l, y + d) render.drawLine(x - d, y + d, x - d, y + d - l)
+                    render.drawLine(x + d, y + d, x + d - l, y + d) render.drawLine(x + d, y + d, x + d, y + d - l)
+                end
+                local name = t:isPlayer() and t:getName() or t:getClass()
+                render.setFont(HUD.small)
+                render.drawSimpleText(x, y + sz + 14, string.format("%s  %dm", name, math.floor(dist * 0.019)), TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+            end
+        end
+    end
+
+    -- The instrument housing: one cast-brass silhouette that swells up around the big dial and slopes down
+    -- its shoulders to the two small ones, built from the same overlapping shapes in three layers.
+    local bigY, smallY, sx = h - 112, h - 74, 196
+    local SHAPES = HUD.housing
+    SHAPES[1][1], SHAPES[1][2] = cx, bigY
+    SHAPES[2][1], SHAPES[2][2] = cx - sx, smallY
+    SHAPES[3][1], SHAPES[3][2] = cx + sx, smallY
+    SHAPES[4][1], SHAPES[4][2] = cx - 104, h - 62
+    SHAPES[5][1], SHAPES[5][2] = cx + 104, h - 62
+    for layer = 1, 3 do
+        local pad = (layer == 1 and 6) or (layer == 2 and 3) or 0
+        render.setColor((layer == 1 and HUD.brassDeep) or (layer == 2 and HUD.brassLo) or HUD.brass)
+        for _, c in ipairs(SHAPES) do render.drawFilledCircle(c[1], c[2], c[3] + pad) end
+        render.drawRoundedBox(24, cx - sx - 40 - pad, h - 64 - pad, sx * 2 + 80 + pad * 2, 52 + pad * 2)
+    end
+    render.setColor(HUD.shine)
+    render.drawRect(cx - sx - 20, h - 60, sx * 2 + 40, 2)
+    for k = -1, 1, 2 do
+        rivetAt(cx + k * (sx + 30), h - 38)
+        rivetAt(cx + k * 64, h - 22)
+        rivetAt(cx + k * 140, h - 22)
+    end
+
+    -- The big dial: speed, with a red zone at the top of the range and an odometer window.
+    dial(cx, bigY, 80, frac, 12, 0.75, "SPEED")
+    render.setColor(HUD.brassLo)
+    render.drawRoundedBox(3, cx - 34, bigY + 28, 68, 26)
+    render.setColor(HUD.iron)
+    render.drawRoundedBox(3, cx - 31, bigY + 31, 62, 20)
+    render.setColor(HUD.amber)
+    render.setFont(HUD.odo)
+    render.drawSimpleText(cx, bigY + 41, string.format("%04d", math.floor(CL.speed + 0.5)), TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+
+    -- Left: the boiler, which rides with engine power, rises with speed and runs hot in attack mode.
+    local boil = PW.eng * (0.45 + 0.35 * frac + (ST.attack and 0.12 or 0) + (ST.jet and 0.08 or 0) + math.sin(now * 2.3) * 0.015)
+    -- With coal on, the left dial is the coal level, its label flashing once it runs low.
+    if CFG.COAL then
+        local low = CL.coal < 0.2 and math.floor(now * 2) % 2 == 0
+        dial(cx - sx, smallY, 44, CL.coal, 8, nil, low and "LOW" or "COAL")
+    else
+        dial(cx - sx, smallY, 44, boil, 8, 0.8, "BOILER")
+    end
+    -- Right: a clinometer, needle swinging from floor through wall to ceiling with the body's tilt.
+    local tilt = math.deg(math.acos(math.clamp(P.U.z, -1, 1))) / 180
+    if ST.air then tilt = tilt + math.sin(now * 9) * 0.03 end
+    dial(cx + sx, smallY, 44, tilt, 4, nil, ST.air and "AIRBORNE" or "GRIP")
+    render.setColor(HUD.ink)
+    render.setFont(HUD.tag)
+    render.drawSimpleText(cx + sx - 22, smallY + 2, "FLR", TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    render.drawSimpleText(cx + sx + 22, smallY + 2, "CEIL", TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+
+    -- In attack mode an arc in each small dial's lower face fills as the cannon (left) and slam (right) recharge.
+    if ST.attack then
+        local charges = HUD.charges
+        charges[1] = 1 - math.clamp((AT.cannonReady - now) / CFG.CANNON_COOLDOWN, 0, 1)
+        charges[2] = 1 - math.clamp((AT.slamReady - now) / CFG.SLAM_COOLDOWN, 0, 1)
+        for i = 1, 2 do
+            local dx, q = cx + (i == 1 and -sx or sx), charges[i]
+            render.setColor(HUD.glass)
+            for sgm = 0, 16 do
+                local a = math.rad(140 - 100 * sgm / 16)
+                render.drawFilledCircle(dx + math.cos(a) * 33, smallY + math.sin(a) * 33, 3)
+            end
+            render.setColor(q >= 1 and HUD.rage or HUD.amber)
+            for sgm = 0, math.floor(16 * q) do
+                local a = math.rad(140 - 100 * sgm / 16)
+                render.drawFilledCircle(dx + math.cos(a) * 33, smallY + math.sin(a) * 33, 2.4)
+            end
+            render.setColor(HUD.ink)
+            render.setFont(HUD.tag)
+            render.drawSimpleText(dx, smallY + 22, i == 1 and "CANNON" or "SLAM", TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+        end
+    end
+
+    -- Status lamps set into the shoulders of the housing.
+    lamp(cx - 122, h - 72, ST.lamps or ST.attack, HUD.amber, "LAMPS", true)
+    lamp(cx - 94, h - 44, ST.crouch, HUD.amber, "CROUCH", true)
+    lamp(cx + 94, h - 44, ST.sprint, HUD.amber, "SPRINT", true)
+    lamp(cx + 122, h - 72, ST.attack, HUD.rage, "ARMED", true)
+    if (CL.gunW or 0) > 0.02 then drawSight(w, h, now, CL.gunW) end
+
+    -- The controls card shows on mounting and again whenever the mode changes.
+    local age = now - math.max(CL.mountT, AT.cardT)
+    if age < 14 and age > 0 then
+        local keys = (CL.gunnerSeat and HUD.gunnerKeys) or (ST.attack and HUD.attackKeys) or HUD.keys
+        local slide = math.min(age / 0.4, 1) * math.min((14 - age) / 0.6, 1)
+        local kx, ky = w - 32 - 480 * slide, 80
+        brassPlate(kx, ky, 470, 40 + #keys * 24, true)
+        render.setColor(HUD.cream)
+        render.setFont(HUD.small)
+        for i, line in ipairs(keys) do render.drawSimpleText(kx + 24, ky + 8 + i * 24, line, TEXT_ALIGN.LEFT, TEXT_ALIGN.CENTER) end
+    end
+end)
+hook.add("permissionrequest", "sspider_permissions", function() if CL.ready then setupFX() end end)
+
+hook.add("removed", "sspider_cleanup", function()
+    CL.riding = false
+    if FX.engine then FX.engine:stop() end
+    if FX.jet then FX.jet:stop() end
+    if FX.jetRumble then FX.jetRumble:stop() end
+    for _, k in ipairs({ "emitter", "jetEmitter", "embers", "impact" }) do
+        if FX[k] and FX[k]:isValid() then FX[k]:destroy() end
+    end
+end)

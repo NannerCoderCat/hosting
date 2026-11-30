@@ -1,0 +1,790 @@
+--@name Steam Serpent Model
+--@author Tyler and Claude
+--@client
+
+-- AI generated script (Claude). Geometry, atlas and mesh build for ai/steam_serpent.txt.
+-- Part space: +X toward the head, +Y left, +Z away from the surface it crawls on.
+
+local M = { meshes = {}, slice = 0.001, painted = false, atlasReady = false, RT = "steam_serpent_atlas" }
+
+local UX, UY, UZ = Vector(1, 0, 0), Vector(0, 1, 0), Vector(0, 0, 1)
+local PI2 = math.pi * 2
+local SMOOTH = { smooth = true }
+
+-- Atlas: the Steam Spider's palette (64 px cells, one column per colour, one row per tone) and a gauge dial tile.
+local PAL = {
+    { 181, 137, 60 }, { 216, 176, 94 }, { 170, 94, 54 }, { 58, 54, 52 }, { 134, 132, 126 }, { 90, 52, 33 },
+    { 100, 66, 40 }, { 255, 150, 50 }, { 255, 236, 176 }, { 24, 22, 21 }, { 132, 36, 28 }, { 255, 0, 0 }, { 255, 24, 12 },
+}
+local TONES = { 1, 0.78, 0.6, 1.14 }
+local function C(i, tone) return { (i - 0.5) / 16, ((tone or 1) - 0.5) / 16 } end
+local K = {
+    brass = C(1), brassDark = C(1, 2), gold = C(2), copper = C(3), copperDark = C(3, 2), iron = C(4), ironDark = C(4, 3), ironLight = C(4, 4),
+    steel = C(5), steelLight = C(5, 4), leather = C(6), wood = C(7), ember = C(8), lamp = C(9), soot = C(10), red = C(11),
+    rage = C(12), rageLamp = C(13),
+}
+local DIAL = { 832, 832, 128, 128 }
+
+-- Body layout, shared with the main chip: segment spacing, how many, and the radius of each.
+M.SEG_LEN, M.SEG_COUNT, M.HEAD_BACK = 30, 26, 62
+M.SIZES = { 30, 25, 19, 14 }
+function M.segSize(i)
+    if i <= 11 then return 1 end
+    if i <= 17 then return 2 end
+    if i <= 22 then return 3 end
+    return 4
+end
+M.FLAT = 0.86
+M.mouth = Vector(74, 0, -4)
+M.eyes = {}
+M.stackTops = {}
+M.seat = Vector(-34, 0, 27)
+M.hoodHinge = { Vector(-46, 33, 4), Vector(-46, -33, 4) }
+M.jawHinge = Vector(-30, 0, -8)
+-- Where the tongue's root rests, drawn back inside the head.
+M.tongue = Vector(34, 0, -2.6)
+
+local lit, shiny = {}, {}
+-- Body segments keep their brass in the lit mesh: one hologram each instead of two.
+local merge = false
+
+local function pace()
+    if coroutine.running() and cpuUsed() > M.slice then coroutine.yield() end
+end
+
+-- Brass and gold cells (the first two atlas columns) go to a separate list drawn with the chrome material.
+local function V(p, n, u, v)
+    local out = (not merge and u < 2 / 16 and v < #TONES / 16) and shiny or lit
+    out[#out + 1] = { pos = p, normal = n, u = u, v = v }
+end
+
+local function quad(a, b, c, d, n, col)
+    local u, v = col[1], col[2]
+    V(a, n, u, v) V(b, n, u, v) V(c, n, u, v)
+    V(a, n, u, v) V(c, n, u, v) V(d, n, u, v)
+end
+
+local function basis(ax)
+    local ref = math.abs(ax.z) < 0.9 and UZ or UX
+    local s = ax:cross(ref):getNormalized()
+    return s, s:cross(ax)
+end
+
+-- Surface of revolution. prof is a list of { distance along ax, radius }.
+-- opt.flat squashes the second cross axis, opt.smooth blends normals along the profile.
+local function lathe(o, ax, prof, sides, col, opt)
+    local s, t = basis(ax)
+    local flat = opt and opt.flat or 1
+    local n = #prof
+    local nr, na = {}, {}
+    for i = 1, n - 1 do
+        local dt, dr = prof[i + 1][1] - prof[i][1], prof[i + 1][2] - prof[i][2]
+        local len = math.sqrt(dt * dt + dr * dr)
+        if len < 1e-6 then nr[i], na[i] = 1, 0 else nr[i], na[i] = dt / len, -dr / len end
+    end
+    local rr, ra = {}, {}
+    for i = 1, n do
+        local a, b = math.max(i - 1, 1), math.min(i, n - 1)
+        local x, y = nr[a] + nr[b], na[a] + na[b]
+        local len = math.sqrt(x * x + y * y)
+        if len < 1e-6 then rr[i], ra[i] = nr[b], na[b] else rr[i], ra[i] = x / len, y / len end
+    end
+    local cu, cv = col[1], col[2]
+    for j = 0, sides - 1 do
+        local a1, a2 = j / sides * PI2, (j + 1) / sides * PI2
+        local c1, s1, c2, s2 = math.cos(a1), math.sin(a1), math.cos(a2), math.sin(a2)
+        local d1, d2 = s * c1 + t * (s1 * flat), s * c2 + t * (s2 * flat)
+        local m1, m2 = (s * c1 + t * (s1 / flat)):getNormalized(), (s * c2 + t * (s2 / flat)):getNormalized()
+        for i = 1, n - 1 do
+            local p, q = prof[i], prof[i + 1]
+            if p[2] > 0 or q[2] > 0 then
+                local pr, pa, qr, qa = nr[i], na[i], nr[i], na[i]
+                if opt and opt.smooth then pr, pa, qr, qa = rr[i], ra[i], rr[i + 1], ra[i + 1] end
+                local base1, base2 = o + ax * p[1], o + ax * q[1]
+                local A, B = base1 + d1 * p[2], base1 + d2 * p[2]
+                local Cc, D = base2 + d2 * q[2], base2 + d1 * q[2]
+                local nA, nB = m1 * pr + ax * pa, m2 * pr + ax * pa
+                local nC, nD = m2 * qr + ax * qa, m1 * qr + ax * qa
+                if p[2] > 0 then V(A, nA, cu, cv) V(B, nB, cu, cv) V(Cc, nC, cu, cv) end
+                if q[2] > 0 then V(A, nA, cu, cv) V(Cc, nC, cu, cv) V(D, nD, cu, cv) end
+            end
+        end
+        pace()
+    end
+end
+
+local function tube(p1, p2, r1, r2, sides, col, cap1, cap2)
+    local d = p2 - p1
+    local len = d:getLength()
+    local prof = {}
+    if cap1 then prof[1] = { 0, 0 } end
+    prof[#prof + 1] = { 0, r1 }
+    prof[#prof + 1] = { len, r2 }
+    if cap2 then prof[#prof + 1] = { len, 0 } end
+    lathe(p1, d / len, prof, sides, col)
+end
+
+local function sphere(c, r, sides, col)
+    local prof = {}
+    for k = 0, 6 do prof[k + 1] = { -r * math.cos(k * math.pi / 6), r * math.sin(k * math.pi / 6) } end
+    lathe(c, UZ, prof, sides, col, SMOOTH)
+end
+
+-- A raised ring round ax at distance t, on a surface of radius r (squashed by flat), which closes its inner side.
+local function band(o, ax, t, r, half, height, sides, col, flat)
+    lathe(o, ax, { { t - half, r }, { t - half, r + height }, { t + half, r + height }, { t + half, r } }, sides, col,
+        flat and { flat = flat } or nil)
+end
+
+local function box(c, ax, ay, az, hx, hy, hz, col)
+    local X, Y, Z = ax * hx, ay * hy, az * hz
+    quad(c + X - Y - Z, c + X + Y - Z, c + X + Y + Z, c + X - Y + Z, ax, col)
+    quad(c - X - Y - Z, c - X + Y - Z, c - X + Y + Z, c - X - Y + Z, -ax, col)
+    quad(c - X + Y - Z, c + X + Y - Z, c + X + Y + Z, c - X + Y + Z, ay, col)
+    quad(c - X - Y - Z, c + X - Y - Z, c + X - Y + Z, c - X - Y + Z, -ay, col)
+    quad(c - X - Y + Z, c + X - Y + Z, c + X + Y + Z, c - X + Y + Z, az, col)
+    quad(c - X - Y - Z, c + X - Y - Z, c + X + Y - Z, c - X + Y - Z, -az, col)
+    pace()
+end
+
+local function abox(x1, y1, z1, x2, y2, z2, col)
+    box(Vector((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2), UX, UY, UZ, (x2 - x1) / 2, (y2 - y1) / 2, (z2 - z1) / 2, col)
+end
+
+-- A square bar of half-size h from p1 to p2.
+local function beam(p1, p2, h, col)
+    local d = p2 - p1
+    local len = d:getLength()
+    local ax = d / len
+    local s, t = basis(ax)
+    box((p1 + p2) / 2, ax, s, t, len / 2, h, h, col)
+end
+
+-- Domed rivet head of radius r sitting on a surface with normal n.
+local function rivet(p, n, r, col)
+    lathe(p - n * 0.4, n, { { 0, r }, { r * 0.5, r * 0.82 }, { r * 0.85, r * 0.46 }, { r * 1.02, 0 } }, 6, col, SMOOTH)
+end
+
+-- Hex bolt head of size s standing h proud of a surface with normal n.
+local function bolt(p, n, s, h, col)
+    lathe(p - n * 0.3, n, { { 0, s }, { h + 0.3, s }, { h + 0.3, 0 } }, 6, col)
+end
+
+-- Round gauge face of radius r centred on c, facing n, sampling the painted dial tile.
+local function dial(c, n, right, up, r)
+    local cu, cv, ru = (DIAL[1] + DIAL[3] / 2) / 1024, (DIAL[2] + DIAL[4] / 2) / 1024, (DIAL[3] / 2 - 4) / 1024
+    for k = 0, 15 do
+        local a1, a2 = k / 16 * PI2, (k + 1) / 16 * PI2
+        V(c, n, cu, cv)
+        V(c + right * (math.cos(a1) * r) - up * (math.sin(a1) * r), n, cu + math.cos(a1) * ru, cv + math.sin(a1) * ru)
+        V(c + right * (math.cos(a2) * r) - up * (math.sin(a2) * r), n, cu + math.cos(a2) * ru, cv + math.sin(a2) * ru)
+    end
+end
+
+local function finish(name)
+    local a, b = lit, shiny
+    lit, shiny = {}, {}
+    if #a > 65535 or #b > 65535 then error("mesh '" .. name .. "' is over the 65535 vertex limit") end
+    if #a > 0 then M.meshes[name] = mesh.createFromTable(a, true) end
+    if #b > 0 then M.meshes[name .. "Brass"] = mesh.createFromTable(b, true) end
+    -- Each mesh lands in one costly step on every viewer; resting after it keeps their average down.
+    M.restUntil = timer.systime() + 0.12 + (#a + #b) / 200000
+    coroutine.yield()
+end
+
+---------------------------------------------------------------- parts
+
+-- A point on a flattened ring of radius r at angle a round the body's axis (0 is the left flank, 90 the top).
+local function onRing(x, r, a)
+    return Vector(x, math.cos(a) * r, math.sin(a) * r * M.FLAT), Vector(0, math.cos(a), math.sin(a) / M.FLAT):getNormalized()
+end
+
+-- Skull cross-sections, front to back: { x, half-width of the flat top, widest half-width, the height of that
+-- widest line, top, half-width of the flat underside, underside }. Flat plates join them, so the head is faceted.
+local SKULL = { { -64, 16, 26, 4, 17, 20, -9 }, { -40, 18, 38, 6, 21, 28, -10 }, { -8, 17, 34, 8, 22, 26, -9 },
+    { 30, 11, 23, 9, 17, 18, -6 }, { 62, 6, 13, 6, 11, 10, -3 }, { 80, 3.5, 8, 3, 6, 6, -1 }, { 92, 1.2, 3, 0.8, 2.2, 2, -1.5 } }
+-- Jaw cross-sections from its hinge: { distance, top half-width, top, bottom half-width, bottom }.
+local JAWS = { { 0, 27, 2, 18, -10 }, { 22, 25, 1, 17, -11 }, { 60, 17.5, 2.5, 11, -8 }, { 92, 9.5, 5.5, 6, -2 }, { 108, 5.5, 7, 3.5, 2 }, { 118, 2, 6.5, 1.2, 4.5 } }
+
+local function sample(rows, x)
+    if x <= rows[1][1] then return rows[1] end
+    for i = 1, #rows - 1 do
+        local a, b = rows[i], rows[i + 1]
+        if x <= b[1] then
+            local f, out = (x - a[1]) / (b[1] - a[1]), {}
+            for j = 1, #a do out[j] = a[j] + (b[j] - a[j]) * f end
+            return out
+        end
+    end
+    return rows[#rows]
+end
+
+local function skullRing(r, grow, x)
+    local g = grow or 0
+    x = x or r[1]
+    return { Vector(x, r[2] + g * 0.5, r[5] + g), Vector(x, r[3] + g, r[4]), Vector(x, r[6] + g * 0.7, r[7] - g),
+        Vector(x, -r[6] - g * 0.7, r[7] - g), Vector(x, -r[3] - g, r[4]), Vector(x, -r[2] - g * 0.5, r[5] + g) }
+end
+
+local function jawRing(r, grow, x)
+    local g = grow or 0
+    x = x or r[1]
+    return { Vector(x, r[2] + g, r[3]), Vector(x, r[4] + g, r[5] - g), Vector(x, -r[4] - g, r[5] - g), Vector(x, -r[2] - g, r[3]) }
+end
+
+-- A flat plate a, b, c, d wound to face away from inside.
+local function face(a, b, c, d, inside, col)
+    local n = (b - a):cross(c - a)
+    if n:getLengthSqr() < 1e-8 then n = (c - a):cross(d - a) end
+    n = n:getNormalized()
+    if n:dot((a + c) * 0.5 - inside) < 0 then b, d, n = d, b, -n end
+    quad(a, b, c, d, n, col)
+end
+
+local function cap(ring, toward, col)
+    local c = Vector()
+    for _, p in ipairs(ring) do c = c + p end
+    c = c / #ring
+    for j = 1, #ring do face(ring[j], ring[j % #ring + 1], c, c, c - toward, col) end
+end
+
+-- Flat plates between consecutive rings, closed at both ends.
+local function loft(rings, col)
+    for i = 1, #rings - 1 do
+        local A, B = rings[i], rings[i + 1]
+        local inside = Vector()
+        for j = 1, #A do inside = inside + A[j] + B[j] end
+        inside = inside / (#A * 2)
+        for j = 1, #A do
+            local k = j % #A + 1
+            face(A[j], A[k], B[k], B[j], inside, col)
+        end
+        pace()
+    end
+    local function centre(ring)
+        local c = Vector()
+        for _, p in ipairs(ring) do c = c + p end
+        return c / #ring
+    end
+    cap(rings[1], (centre(rings[1]) - centre(rings[2])):getNormalized(), col)
+    cap(rings[#rings], (centre(rings[#rings]) - centre(rings[#rings - 1])):getNormalized(), col)
+end
+
+-- A flat-sided tapered blade through pts, ws wide along wd and ts thick across it at each point.
+local function blade(pts, ws, ts, wd, col)
+    local rings = {}
+    for i, p in ipairs(pts) do
+        local d = (pts[math.min(i + 1, #pts)] - pts[math.max(i - 1, 1)]):getNormalized()
+        local w = (wd - d * wd:dot(d)):getNormalized()
+        local t = d:cross(w)
+        local a, b = w * ws[i], t * ts[i]
+        rings[i] = { p + a + b, p + a - b, p - a - b, p - a + b }
+    end
+    loft(rings, col)
+end
+
+-- A point on the skull's side plates: u runs 0 at the widest line to 1 at the top edge on the upper plate, and
+-- down to -1 at the underside edge on the lower one. sideFrame adds the plate's normal, forward and upward.
+local function sidePoint(x, sy, u)
+    local r = sample(SKULL, x)
+    if u < 0 then return Vector(x, sy * (r[3] + (r[3] - r[6]) * u), r[4] + (r[4] - r[7]) * u) end
+    return Vector(x, sy * (r[3] + (r[2] - r[3]) * u), r[4] + (r[5] - r[4]) * u)
+end
+
+local function sideFrame(x, sy, u)
+    local along = (sidePoint(x + 1, sy, u) - sidePoint(x - 1, sy, u)):getNormalized()
+    local up = (sidePoint(x, sy, u + 0.1) - sidePoint(x, sy, u - 0.1)):getNormalized()
+    local n = along:cross(up):getNormalized()
+    if n.y * sy < 0 then n = -n end
+    return sidePoint(x, sy, u), n, along, up
+end
+
+-- A flat diamond centred on c: ha long along a, hu tall along u, facing n.
+local function diamond(c, a, u, ha, hu, n, col)
+    face(c - a * ha, c - u * hu, c + a * ha, c + u * hu, c - n, col)
+end
+
+-- Eyes sit on the side plates, slanted down toward the snout.
+M.eyeFrame = {}
+for i, sy in ipairs({ 1, -1 }) do
+    local p, n, along, up = sideFrame(18, sy, 0.48)
+    M.eyes[i] = p
+    M.eyeFrame[i] = { n = n, a = (along - up * 0.25):getNormalized(), u = (up + along * 0.25):getNormalized() }
+end
+
+-- Cheek searchlights: { centre of the housing's base, the way it points, its up }.
+M.lamps = {}
+for i, sy in ipairs({ 1, -1 }) do
+    local p, n, along = sideFrame(53, sy, 0.22)
+    local d = (along * 0.8 + n * 0.6):getNormalized()
+    M.lamps[i] = { p = p + n * 1.2, d = d, up = d:cross(n):cross(d):getNormalized() * (n.z >= 0 and 1 or -1), lens = p + n * 1.2 + d * 6.5 }
+end
+
+-- Three slanted heat vents in each cheek: { centre, normal, across, along }. Dark when cold, lit by the glow mesh.
+M.vents = {}
+for _, sy in ipairs({ 1, -1 }) do
+    for j = 0, 2 do
+        local p, n, along, up = sideFrame(-20 + j * 9, sy, -0.5)
+        local l = (up + along * 0.5):getNormalized()
+        M.vents[#M.vents + 1] = { p = p, n = n, w = n:cross(l), l = l }
+    end
+end
+
+-- The head: a faceted iron viper skull, slanted diamond eyes under brass brow plates, a spine ridge, square
+-- horns, a brass nose plate, sabre fangs outside the jaw line, two stacks, and the open cab on its crown.
+local function buildHead()
+    local rings = {}
+    for i, r in ipairs(SKULL) do rings[i] = skullRing(r) end
+    loft(rings, K.iron)
+    -- Armour in three steps: a rear cowl trimmed in gold, the bare skull, and a brass nose plate.
+    loft({ skullRing(SKULL[1], 1.5, -65), skullRing(SKULL[2], 1.5), skullRing(sample(SKULL, -30), 1.5) }, K.ironDark)
+    loft({ skullRing(sample(SKULL, -31.5), 2.3), skullRing(sample(SKULL, -28.5), 2.3) }, K.gold)
+    loft({ skullRing(sample(SKULL, 63), 1), skullRing(SKULL[5], 1), skullRing(SKULL[6], 1, 93.2) }, K.brass)
+    loft({ skullRing(sample(SKULL, 61.5), 1.6), skullRing(sample(SKULL, 63.5), 1.6) }, K.gold)
+    for _, y in ipairs({ -12, -4, 4, 12 }) do rivet(Vector(-35, y, sample(SKULL, -35)[5] + 1.5), UZ, 1, K.brass) end
+    -- A bolted iron strap across the skull, between the cheek vents.
+    loft({ skullRing(sample(SKULL, -7.6), 1.2), skullRing(sample(SKULL, -5.4), 1.2) }, K.ironDark)
+    for _, y in ipairs({ -11, 11 }) do bolt(Vector(-6.5, y, sample(SKULL, -6.5)[5] + 1.2), UZ, 1.3, 0.8, K.brassDark) end
+    for _, sy in ipairs({ -1, 1 }) do
+        for _, u in ipairs({ 0.5, -0.5 }) do
+            local p, n = sideFrame(-6.5, sy, u)
+            bolt(p + n * 1.2, n, 1.3, 0.8, K.brassDark)
+        end
+    end
+    -- A brass spine with a row of raked steel blades, and a gold ridge along the widest edge from cowl to nose.
+    beam(Vector(-6, 0, 22.2), Vector(30, 0, 17.2), 1.1, K.brass)
+    beam(Vector(30, 0, 17.2), Vector(62, 0, 11.3), 1.1, K.brass)
+    for i = 0, 4 do
+        local x = 2 + i * 13
+        local z = sample(SKULL, x)[5]
+        tube(Vector(x, 0, z - 1), Vector(x - 9 + i, 0, z + 9 - i * 1.3), 2.6 - i * 0.3, 0.2, 4, K.steelLight, false, true)
+    end
+    for _, sy in ipairs({ -1, 1 }) do
+        for i = 2, 4 do
+            local a, b = SKULL[i], SKULL[i + 1]
+            beam(Vector(a[1], sy * (a[3] + 0.4), a[4]), Vector(b[1], sy * (b[3] + 0.4), b[4]), 0.9, K.gold)
+        end
+        for _, u in ipairs({ 0.25, 0.5, 0.75, -0.3, -0.7 }) do
+            local p, n = sideFrame(-35, sy, u)
+            rivet(p + n * 1.5, n, 1, K.brass)
+        end
+        for _, u in ipairs({ 0.5, -0.5 }) do
+            local p, n = sideFrame(67, sy, u)
+            rivet(p + n * 1, n, 0.8, K.brassDark)
+        end
+    end
+    for _, v in ipairs(M.vents) do box(v.p + v.n * 0.15, v.n, v.w, v.l, 0.3, 1.5, 5, K.soot) end
+    for _, sy in ipairs({ -1, 1 }) do
+        -- A copper steam line from each stack, down the cowl to the cheek vents, flanged at every bend.
+        local pts = {}
+        for j, st in ipairs({ { -47, 0.62, 3.5 }, { -36, 0.3, 3.4 }, { -27, 0, 2.6 }, { -24, -0.25, 1.2 } }) do
+            local p, n = sideFrame(st[1], sy, st[2])
+            pts[j] = p + n * st[3]
+        end
+        for j = 1, #pts - 1 do tube(pts[j], pts[j + 1], 1.5, 1.5, 6, K.copper, false, false) end
+        for j = 1, #pts do
+            local d = (pts[math.min(j + 1, #pts)] - pts[math.max(j - 1, 1)]):getNormalized()
+            band(pts[j], d, 0, 1.5, 0.8, 0.9, 6, K.brass)
+        end
+        -- A searchlight on each cheek ahead of the eye; its lens is in the glow mesh.
+        local lamp = M.lamps[sy > 0 and 1 or 2]
+        lathe(lamp.p - lamp.d * 1, lamp.d, { { 0, 3.4 }, { 5, 3.6 }, { 5, 4.3 }, { 6.4, 4.3 }, { 6.4, 3.2 }, { 5.6, 3.2 } }, 10, K.brass)
+        box(lamp.p + lamp.d * 1.5 + lamp.up * 3.8, lamp.d, lamp.up:cross(lamp.d), lamp.up, 4.2, 2.8, 0.5, K.ironDark)
+    end
+    -- Pyramid studs in staggered rows over the crown and cheeks, clear of the eyes, vents and fangs.
+    local stud = { { 0, 2.4 }, { 1.3, 0 } }
+    for row = 0, 7 do
+        local x = -3 + row * 8.5
+        local r = sample(SKULL, x)
+        local n = Vector((sample(SKULL, x - 1)[5] - sample(SKULL, x + 1)[5]) / 2, 0, 1):getNormalized()
+        for _, f in ipairs(row % 2 == 0 and { 0.35, 0.75 } or { 0.55 }) do
+            for _, sy in ipairs({ -1, 1 }) do
+                if r[2] * f > 3.5 then lathe(Vector(x, sy * r[2] * f, r[5] - 0.2), n, stud, 4, K.ironLight) end
+            end
+        end
+    end
+    for _, sy in ipairs({ -1, 1 }) do
+        for _, st in ipairs({ { -22, 0.3 }, { -22, 0.7 }, { -12, 0.5 }, { -3, 0.25 }, { 40, 0.3 }, { 40, 0.72 }, { 14, -0.5 }, { 24, -0.3 }, { 24, -0.72 }, { 33, -0.5 }, { 56, -0.5 } }) do
+            local p, n = sideFrame(st[1], sy, st[2])
+            lathe(p - n * 0.2, n, stud, 4, K.ironLight)
+        end
+    end
+    for i, e in ipairs(M.eyes) do
+        local sy = i == 1 and 1 or -1
+        local f = M.eyeFrame[i]
+        local n, a, u = f.n, f.a, f.u
+        -- A dark lens, a brass frame round it, a slit pupil that shows against the glow, and a brow plate.
+        diamond(e + n * 0.3, a, u, 10.5, 5, n, K.soot)
+        local c = e + n * 0.5
+        local pts = { c - a * 11.2, c - u * 5.6, c + a * 11.2, c + u * 5.6 }
+        for k = 1, 4 do beam(pts[k], pts[k % 4 + 1], 0.7, K.gold) end
+        box(e + n * 1, n, a, u, 0.4, 0.7, 3.2, K.soot)
+        -- The brow runs along the skull's top edge from the horn and overhangs the eye.
+        local b1, bn = sideFrame(0, sy, 0.98)
+        local b2 = sideFrame(38, sy, 0.98)
+        tube(b1 + bn * 1.6, b2 + bn * 1.6 - UZ * 1.5, 3.4, 0.5, 4, K.brass, true, true)
+        local root = Vector(-4, sy * 17, 20.5)
+        local tip = Vector(-46, sy * 30, 40)
+        tube(root, tip, 3.8, 0.3, 4, K.steelLight, false, true)
+        band(root, (tip - root):getNormalized(), 3.6, 3.5, 1.8, 1, 4, K.gold)
+        local p, pn, pa, pu = sideFrame(72, sy, 0.45)
+        box(p + pn * 1, pa, pu, pn, 2.2, 0.7, 0.4, K.soot)
+    end
+    -- Each fang is a raked steel blade swinging on a brass pivot drum, braced by a steam ram from the snout.
+    -- The teeth are saw blades bolted along a steel rail under the skull's lower edge.
+    for _, sy in ipairs({ -1, 1 }) do
+        local y = sy * 17.6
+        tube(Vector(45, sy * 13.5, 3.5), Vector(45, sy * 21, 3.5), 3.4, 3.4, 10, K.gold, true, true)
+        bolt(Vector(45, sy * 21, 3.5), UY * sy, 1.6, 0.8, K.ironDark)
+        box(Vector(45, y, -1), UX, UY, UZ, 2.6, 1.9, 2.2, K.brassDark)
+        blade({ Vector(45.5, y, 0), Vector(45.8, y, -11), Vector(42.5, y, -21), Vector(38, y, -27.5) },
+            { 3.2, 2.7, 1.6, 0.15 }, { 1.4, 1.2, 0.8, 0.2 }, UX, K.steelLight)
+        for _, z in ipairs({ -5, -9 }) do rivet(Vector(45.6, y + sy * 1.3, z), UY * sy, 0.6, K.brass) end
+        local lug, n = sideFrame(62, sy, -0.4)
+        lug = lug + n * 1.2
+        local eye = Vector(46.8, sy * 19.4, -9)
+        box(lug, UX, UY, UZ, 2, 1.4, 1.6, K.ironDark)
+        local mid = lug + (eye - lug) * 0.55
+        tube(lug, mid, 1.5, 1.5, 8, K.ironDark, true, true)
+        band(lug, (eye - lug):getNormalized(), 1.2, 1.5, 0.6, 0.5, 8, K.brass)
+        tube(mid, eye, 0.7, 0.7, 6, K.steelLight, false, false)
+        sphere(eye, 1.3, 8, K.brass)
+        for _, group in ipairs({ { 86, 77, 68, 59 }, { 32, 23, 14 } }) do
+            local prev
+            for _, x in ipairs(group) do
+                local r = sample(SKULL, x)
+                local root = Vector(x, sy * (r[6] + 0.4), r[7] + 0.4)
+                blade({ root, root + Vector(-1.6, 0, -6.5) }, { 2.4, 0.15 }, { 0.9, 0.2 }, UX, K.steelLight)
+                if prev then beam(prev, root, 0.7, K.steel) end
+                bolt(root + UY * (sy * 0.9), UY * sy, 0.7, 0.4, K.brassDark)
+                prev = root
+            end
+        end
+    end
+    -- Stacks behind the cab, raked back.
+    local sdir = Vector(-0.42, 0, 0.9):getNormalized()
+    for _, sy in ipairs({ -1, 1 }) do
+        local base = Vector(-50, sy * 19, 17)
+        lathe(base, sdir, { { -4, 5.4 }, { 4, 5.4 }, { 4, 4 }, { 22, 3.6 }, { 25, 5.2 }, { 30, 5.6 }, { 30, 4.6 }, { 26, 4.4 } }, 8, K.ironDark)
+        band(base, sdir, 6, 4, 1, 0.8, 8, K.gold)
+        band(base, sdir, 29, 5.6, 0.8, 0.6, 8, K.gold)
+        M.stackTops[#M.stackTops + 1] = base + sdir * 30
+    end
+    finish("head")
+
+    -- Cab: a brass floor let into the crown, a low rail, a leather bench with a back, a gauge and two levers.
+    abox(-60, -15, 21.5, -8, 15, 23.4, K.brass)
+    abox(-60, -15, 13, -50, 15, 21.5, K.ironDark)
+    for _, sy in ipairs({ -1, 1 }) do
+        tube(Vector(-60, sy * 15, 30), Vector(-10, sy * 15, 30), 1.1, 1.1, 8, K.gold, true, true)
+        for _, x in ipairs({ -58, -34, -12 }) do tube(Vector(x, sy * 15, 23.4), Vector(x, sy * 15, 30), 0.8, 0.8, 6, K.brass, false, false) end
+    end
+    abox(-56, -11, 23.4, -38, 11, 27, K.leather)
+    box(Vector(-58, 0, 33), Vector(1, 0, 0.3):getNormalized(), UY, Vector(-0.3, 0, 1):getNormalized(), 1.6, 11, 8, K.leather)
+    box(Vector(-59.4, 0, 33), Vector(1, 0, 0.3):getNormalized(), UY, Vector(-0.3, 0, 1):getNormalized(), 0.8, 12, 9, K.brass)
+    abox(-14, -9, 23.4, -9, 9, 33, K.iron)
+    tube(Vector(-14, 0, 29.5), Vector(-15.6, 0, 29.5), 4.2, 4.2, 12, K.gold, false, false)
+    dial(Vector(-15.3, 0, 29.5), -UX, -UY, UZ, 3.6)
+    for _, sy in ipairs({ -1, 1 }) do
+        tube(Vector(-24, sy * 8, 23.4), Vector(-20, sy * 8, 36), 0.7, 0.7, 6, K.steelLight, false, false)
+        sphere(Vector(-20, sy * 8, 37), 1.8, 8, K.red)
+    end
+    -- A steam whistle on the gauge stand, with its pull cord lever.
+    tube(Vector(-11.5, 5, 33), Vector(-11.5, 5, 36.5), 0.8, 0.8, 6, K.brassDark, false, false)
+    lathe(Vector(-11.5, 5, 36.5), UZ, { { 0, 1.4 }, { 1, 2 }, { 6, 2 }, { 6, 1.5 }, { 6.6, 1.5 }, { 7.6, 0 } }, 10, K.brass)
+    box(Vector(-11.5, 5, 40), UX, UY, UZ, 1.4, 0.3, 0.5, K.soot)
+    beam(Vector(-11.5, 5, 38), Vector(-17, 5, 38.6), 0.35, K.steel)
+    finish("cab")
+
+    -- Lower jaw, built round its hinge: a faceted iron trough tucked inside the skull's lower edge, a brass
+    -- chin plate, teeth, and a hinge boss each side.
+    local jaw = {}
+    for i, r in ipairs(JAWS) do jaw[i] = jawRing(r) end
+    loft(jaw, K.iron)
+    loft({ jawRing(sample(JAWS, 95), 0.8), jawRing(JAWS[5], 0.8), jawRing(JAWS[6], 0.8, 119.2) }, K.brass)
+    for i = 0, 5 do
+        local t = 100 - i * 10
+        local r = sample(JAWS, t)
+        for _, sy in ipairs({ -1, 1 }) do
+            local y = sy * r[2] * 0.75
+            blade({ Vector(t, y, r[3] - 0.5), Vector(t + 1.4, y, r[3] + 5.5) }, { 2.2, 0.15 }, { 0.9, 0.2 }, UX, K.steelLight)
+        end
+    end
+    for _, sy in ipairs({ -1, 1 }) do
+        for t = 12, 84, 12 do
+            local r = sample(JAWS, t)
+            local top, bot = Vector(t, sy * r[2], r[3]), Vector(t, sy * r[4], r[5])
+            local d = top - bot
+            local n = Vector(0, d.z, -d.y):getNormalized()
+            if n.y * sy < 0 then n = n * -1 end
+            rivet((top + bot) * 0.5 + n * 0.1, n, 0.9, K.brassDark)
+        end
+    end
+    for _, sy in ipairs({ -1, 1 }) do
+        tube(Vector(0, sy * 25, 0), Vector(0, sy * 31, 0), 4, 4, 6, K.gold, true, true)
+        bolt(Vector(0, sy * 31, 0), UY * sy, 1.8, 0.8, K.ironDark)
+        -- A swept spike under the chin.
+        local r = sample(JAWS, 72)
+        blade({ Vector(72, sy * r[4] * 0.6, r[5] + 1), Vector(58, sy * (r[4] * 0.6 + 3), r[5] - 13) }, { 2.6, 0.15 }, { 1, 0.2 }, UY, K.steelLight)
+    end
+    finish("jaw")
+
+    -- Forked tongue, built pointing forward from its root so it can slide out of the mouth.
+    beam(Vector(0, 0, 0), Vector(30, 0, 0), 0.8, K.red)
+    for _, sy in ipairs({ -1, 1 }) do tube(Vector(29, 0, 0), Vector(42, sy * 5, 1), 0.9, 0.15, 4, K.red, false, true) end
+    finish("tongue")
+end
+
+-- One half of the cobra hood, built round its hinge on the flank: five brass ribs fanning out to the side,
+-- raked back, with hide between them (both faces) and a steel spike on every tip. side is 1 for left, -1 for right.
+local function buildHood(side, name)
+    local sweep = math.rad(25)
+    local lens = { 44, 58, 64, 58, 44 }
+    local tips = {}
+    for k = 0, 4 do
+        local a = math.rad(-40 + k * 22.5)
+        local dir = Vector(-math.sin(sweep), side * math.cos(sweep) * math.cos(a), math.cos(sweep) * math.sin(a))
+        local face = Vector(math.cos(sweep), side * math.sin(sweep) * math.cos(a), math.sin(sweep) * math.sin(a))
+        local tip = dir * lens[k + 1]
+        tips[k + 1] = tip
+        tube(Vector(), tip, 2.1, 1, 6, K.brass, false, false)
+        tube(tip, tip + dir * 8, 1.1, 0.2, 6, K.steelLight, false, true)
+        for _, f in ipairs({ 0.4, 0.75 }) do rivet(tip * f + face * 1.4, face, 0.9, K.gold) end
+    end
+    for k = 1, 4 do
+        local a, b = tips[k] * 0.97, tips[k + 1] * 0.97
+        local n = a:cross(b):getNormalized()
+        quad(Vector(), a, b, b, n, K.leather)
+        quad(Vector(), b, a, a, -n, K.leather)
+    end
+    -- The hinge is a cog, with a spoked face and its bolt.
+    lathe(Vector(0, 0, -4), UZ, { { 0, 0 }, { 0, 6.2 }, { 8, 6.2 }, { 8, 0 } }, 16, K.gold)
+    for t = 0, 11 do
+        local a = t / 12 * PI2
+        local rad = Vector(math.cos(a), math.sin(a), 0)
+        box(rad * 7.2, rad, UZ:cross(rad), UZ, 1.2, 1.1, 3.6, K.gold)
+    end
+    for t = 0, 4 do
+        local a = t / 5 * PI2
+        beam(Vector(0, 0, 4.2), Vector(math.cos(a) * 5, math.sin(a) * 5, 4.2), 0.5, K.brassDark)
+    end
+    bolt(Vector(0, 0, 4), UZ, 2, 1.4, K.ironDark)
+    finish(name)
+end
+
+-- A body segment's armour shell as { x, radius factor }, rear to front: it widens toward the rear into a skirt
+-- that overlaps the narrow front of the segment behind, like a lobster's tail.
+local SHELL = { { -19, 1.03 }, { -10, 1 }, { 9, 0.9 }, { 15, 0.8 } }
+local COS18 = math.cos(math.rad(18))
+
+-- A ten-sided ring with a flat on top and underneath.
+local function segRing(x, r)
+    local pts = {}
+    for j = 0, 9 do
+        local a = math.rad(108 + j * 36)
+        pts[j + 1] = Vector(x, math.cos(a) * r, math.sin(a) * r * M.FLAT)
+    end
+    return pts
+end
+
+-- The middle of the shell plate at angle deg round a segment of radius r (90 is the top), x along it: the
+-- point, the plate's normal, and its directions toward the head and round the body.
+local function onShell(r, x, deg)
+    local a = math.rad(deg)
+    local radial = Vector(0, math.cos(a), math.sin(a) * M.FLAT)
+    local round = Vector(0, -math.sin(a), math.cos(a) * M.FLAT):getNormalized()
+    local slope = (sample(SHELL, x + 1)[2] - sample(SHELL, x - 1)[2]) * r * COS18 / 2
+    local along = (UX + radial * slope):getNormalized()
+    local n = along:cross(round):getNormalized()
+    if n:dot(radial) < 0 then n = -n end
+    return radial * (sample(SHELL, x)[2] * r * COS18) + UX * x, n, along, round
+end
+
+-- Two slanted furnace vents in each flank: { centre, normal, across, along }.
+local function segVents(r)
+    local out = {}
+    for _, deg in ipairs({ 18, 162 }) do
+        for _, x in ipairs({ -1, -8 }) do
+            local p, n, along, round = onShell(r, x, deg)
+            local l = (along * 0.5 + round * (round.z > 0 and 1 or -1)):getNormalized()
+            out[#out + 1] = { p = p, n = n, w = n:cross(l), l = l }
+        end
+    end
+    return out
+end
+
+-- One armoured body segment of radius r: a faceted iron shell with a gold-rimmed skirt over a dark bellows core,
+-- a brass keel carrying a raked steel blade, a spike on each upper flank, furnace vents and a belly plate.
+local function buildSegment(r)
+    lathe(Vector(), UX, { { -21, r * 0.68 }, { 21, r * 0.68 } }, 10, K.soot, { flat = M.FLAT })
+    local rings = {}
+    for i, row in ipairs(SHELL) do rings[i] = segRing(row[1], row[2] * r) end
+    loft(rings, K.iron)
+    loft({ segRing(-19.6, 1.03 * r + 0.9), segRing(-16.5, 1.012 * r + 0.9) }, K.gold)
+    -- A raised iron strap round the rear of the shell, riveted on every plate, and a rivet row across the front.
+    local s1, s2 = sample(SHELL, -13.3)[2] * r + 0.8, sample(SHELL, -11.7)[2] * r + 0.8
+    loft({ segRing(-13.3, s1), segRing(-11.7, s2) }, K.ironDark)
+    for j = 0, 9 do
+        local deg = 18 + j * 36
+        if deg ~= 90 and deg ~= 270 then
+            local p, n = onShell(r, -12.5, deg)
+            rivet(p + n * 0.8, n, r * 0.03 + 0.7, K.brass)
+            p, n = onShell(r, 8, deg)
+            rivet(p + n * 0.1, n, r * 0.025 + 0.6, K.ironLight)
+        end
+    end
+    local front, rear = onShell(r, 9, 90), onShell(r, -18, 90)
+    beam(Vector(9, 0, front.z + 0.2), Vector(-18, 0, rear.z + 0.2), 1 + r * 0.02, K.brass)
+    tube(Vector(5, 0, front.z - 1), Vector(-11, 0, rear.z + r * 0.8), r * 0.13 + 1.2, 0.2, 4, K.steelLight, false, true)
+    for _, deg in ipairs({ 54, 126 }) do
+        local p, n = onShell(r, 2, deg)
+        tube(p - n, p + n * (r * 0.42) - UX * (r * 0.4), r * 0.08 + 0.8, 0.2, 4, K.steelLight, false, true)
+    end
+    for _, v in ipairs(segVents(r)) do box(v.p + v.n * 0.1, v.n, v.w, v.l, 0.4, r * 0.035 + 0.5, r * 0.17, K.soot) end
+    local belly = onShell(r, -8, 270)
+    box(belly - UZ * 0.3, UX, UY, UZ, 7, r * 0.26, 0.9, K.steel)
+    for _, x in ipairs({ -4, 4 }) do bolt(belly + Vector(x, 0, -1.2), -UZ, 0.9, 0.5, K.brassDark) end
+end
+
+-- Equipment carried on every fourth segment: a pressure gauge on the left flank, a valve handwheel on the right
+-- and a lever safety valve on top, which vents steam. M.kitValve[size] is where that steam leaves.
+M.kitValve = {}
+local function buildKit(r, size)
+    local p, n, along, round = onShell(r, -4, -38)
+    local gr = r * 0.17 + 2.2
+    lathe(p - n * 0.5, n, { { 0, gr + 1 }, { 2.2, gr + 1 }, { 2.2, gr }, { 1.6, gr } }, 14, K.brass)
+    dial(p + n * 1.7, n, along, n:cross(along), gr)
+    tube(p + n * 0.5 - round * (gr + 0.5), p - round * (gr + 4) + n * 0.2, 0.8, 0.8, 6, K.copper, false, false)
+    p, n, along = onShell(r, -4, 218)
+    local wr = r * 0.16 + 2
+    local hub = p + n * 3.6
+    tube(p - n * 0.5, hub, 0.9, 0.9, 6, K.steel, false, false)
+    lathe(hub - n * 0.6, n, { { 0, wr + 0.7 }, { 1.2, wr + 0.7 }, { 1.2, wr - 0.7 }, { 0, wr - 0.7 } }, 14, K.red)
+    local sx = n:cross(along)
+    for t = 0, 3 do
+        local a = t / 4 * PI2 + 0.4
+        beam(hub, hub + (along * math.cos(a) + sx * math.sin(a)) * wr, 0.4, K.brassDark)
+    end
+    lathe(hub - n * 0.4, n, { { 0, 1.4 }, { 1.4, 1.4 }, { 1.4, 0 } }, 8, K.brass)
+    p, n = onShell(r, 10, 72)
+    local top = p + n * 6
+    lathe(p - n * 0.5, n, { { 0, 2.6 }, { 2, 2.6 }, { 2, 1.6 }, { 5, 1.6 }, { 5, 2.4 }, { 6.5, 2.4 }, { 7.6, 0 } }, 10, K.brass)
+    beam(top + n * 0.8, top + n * 0.8 - UX * 9 + n * 0.6, 0.35, K.steel)
+    sphere(top + n * 1.4 - UX * 9, 1.4, 8, K.ironDark)
+    M.kitValve[size] = top + n * 2
+end
+
+-- The light in a segment's vents, drawn unlit over the dark slits.
+local function buildSegGlow(r, col)
+    for _, v in ipairs(segVents(r)) do box(v.p + v.n * 0.35, v.n, v.w, v.l, 0.25, r * 0.035, r * 0.15, col) end
+end
+
+-- The tail: a long taper ending in a rattle of brass beads.
+local function buildTail()
+    lathe(Vector(), -UX, { { -6, 9 }, { 0, 12 }, { 30, 8 }, { 62, 4.4 } }, 12, K.iron, { flat = M.FLAT, smooth = true })
+    for _, t in ipairs({ 8, 24, 40 }) do band(Vector(), -UX, t, 11.6 - t * 0.12, 1.2, 0.9, 12, K.gold, M.FLAT) end
+    for i = 0, 4 do
+        local r = 5.6 - i * 0.6
+        lathe(Vector(-62 - i * 7, 0, 0), -UX, { { 0, r * 0.6 }, { 2, r }, { 5, r }, { 7, r * 0.6 } }, 10, i % 2 == 0 and K.brass or K.gold, SMOOTH)
+    end
+    tube(Vector(-97, 0, 0), Vector(-108, 0, 0), 2.4, 0.3, 8, K.steelLight, false, true)
+end
+
+local function buildGlow(eye, mouth, suffix)
+    for i, e in ipairs(M.eyes) do
+        local f = M.eyeFrame[i]
+        diamond(e + f.n * 0.6, f.a, f.u, 9.6, 4.4, f.n, eye)
+    end
+    for _, v in ipairs(M.vents) do box(v.p + v.n * 0.3, v.n, v.w, v.l, 0.3, 0.9, 4.4, mouth) end
+    for _, l in ipairs(M.lamps) do lathe(l.lens - l.d * 0.4, l.d, { { 0, 3.3 }, { 0.8, 2.6 }, { 1.1, 0 } }, 10, mouth, SMOOTH) end
+    -- The furnace glow deep in the throat, hidden inside the jaw until it opens.
+    lathe(Vector(-4, 0, -13.5), UX, { { 0, 6 }, { 0.01, 0 } }, 6, mouth, { flat = 0.7 })
+    lathe(Vector(-3.6, 0, -13.5), UX, { { 0, 3 }, { 0.01, 0 } }, 6, eye, { flat = 0.7 })
+    finish("glow" .. suffix)
+end
+
+-- Runs inside the caller's coroutine; mesh.createFromTable is threaded and yields on its own.
+function M.build()
+    render.createRenderTarget(M.RT)
+    local function mat(shader)
+        local m = material.create(shader)
+        m:setTextureRenderTarget("$basetexture", M.RT)
+        m:setInt("$flags", 8192)
+        return m
+    end
+    M.matLit, M.matChrome, M.matGlow = mat("VertexLitGeneric"), mat("VertexLitGeneric"), mat("UnlitGeneric")
+    -- The brass takes the same sprops_chrome reflection as the spider's.
+    local env, tint, contrast, sat = "env_cubemap", Vector(0.6, 0.6, 0.6), 1, 1
+    local ok, chrome = pcall(material.load, "sprops/textures/sprops_chrome")
+    if ok and chrome then
+        env = chrome:getTexture("$envmap") or env
+        tint = chrome:getVector("$envmaptint") or tint
+        contrast = chrome:getFloat("$envmapcontrast") or contrast
+        sat = chrome:getFloat("$envmapsaturation") or sat
+    end
+    pcall(function()
+        M.matChrome:setTexture("$envmap", env)
+        M.matChrome:setVector("$envmaptint", tint)
+        M.matChrome:setFloat("$envmapcontrast", contrast)
+        M.matChrome:setFloat("$envmapsaturation", sat)
+    end)
+    M.atlasReady = true
+
+    buildHead()
+    buildHood(1, "hoodL")
+    buildHood(-1, "hoodR")
+    buildGlow(K.ember, K.lamp, "")
+    buildGlow(K.rage, K.rageLamp, "Red")
+    merge = true
+    for i, r in ipairs(M.SIZES) do
+        buildSegment(r)
+        finish("seg" .. i)
+        buildSegGlow(r, K.lamp)
+        finish("segGlow" .. i)
+        buildSegGlow(r, K.rageLamp)
+        finish("segGlowRed" .. i)
+        buildKit(r, i)
+        finish("kit" .. i)
+    end
+    buildTail()
+    finish("tail")
+    merge = false
+end
+
+local function paintDial(reg)
+    local x0, y0, w = reg[1], reg[2], reg[3]
+    local cx, cy = x0 + w / 2, y0 + w / 2
+    render.setRGBA(232, 220, 190, 255)
+    render.drawRectFast(x0, y0, w, w)
+    render.setRGBA(40, 32, 26, 255)
+    for i = 0, 10 do
+        local a = math.rad(150 + i * 24)
+        local inner = i % 5 == 0 and 34 or 42
+        render.drawLine(cx + math.cos(a) * inner, cy + math.sin(a) * inner, cx + math.cos(a) * 54, cy + math.sin(a) * 54)
+    end
+    render.setRGBA(150, 34, 26, 255)
+    local a = math.rad(305)
+    for o = -1, 1 do render.drawLine(cx + o, cy, cx + math.cos(a) * 46 + o, cy + math.sin(a) * 46) end
+    render.setRGBA(40, 32, 26, 255)
+    render.drawRectFast(cx - 4, cy - 4, 8, 8)
+end
+
+-- Call from renderoffscreen; paints once the render target exists.
+function M.paint()
+    if not M.atlasReady or M.painted or not render.renderTargetExists(M.RT) then return end
+    M.painted = true
+    render.selectRenderTarget(M.RT)
+    render.clear(Color(0, 0, 0, 255))
+    for i = 1, 16 do
+        local c = PAL[i] or { 255, 0, 255 }
+        for r = 1, #TONES do
+            local m = TONES[r]
+            render.setRGBA(math.min(c[1] * m, 255), math.min(c[2] * m, 255), math.min(c[3] * m, 255), 255)
+            render.drawRectFast((i - 1) * 64, (r - 1) * 64, 64, 64)
+        end
+    end
+    paintDial(DIAL)
+    render.selectRenderTarget()
+end
+
+return M

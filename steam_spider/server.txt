@@ -1,0 +1,1242 @@
+--@name Steam Spider Server
+--@author Tyler and Claude
+--@server
+--@include ai/steam_spider/shared.txt
+
+-- AI generated script (Claude). Server part of ai/steam_spider.txt; spawn that file, not this one.
+
+local S = require("ai/steam_spider/shared.txt")
+local VOLUME, CFG, SURF, groundFilter, solidHit, FLAG = S.VOLUME, S.CFG, S.SURF, S.groundFilter, S.solidHit, S.FLAG
+local FX_KIND, cannonDir = S.FX_KIND, S.cannonDir
+
+---------------------------------------------------------------- server
+
+local SEAT_MODEL = "models/nova/airboat_seat.mdl"
+local SEAT_OFFSET, SEAT_ANGLE = Vector(17, 0, 31), Angle(0, -90, 0)
+-- The boiler saddle's seat, in body space (the saddle itself is part of the boiler model).
+local SADDLE_OFFSET = Vector(-53, 0, 58)
+local HULL_MIN, HULL_MAX = Vector(-28, -28, -28), Vector(28, 28, 28)
+local WORLD_UP = Vector(0, 0, 1)
+local HIDDEN = Color(255, 255, 255, 0)
+
+-- A hologram carries everything: clients interpolate it between ticks, which they do not do for a
+-- frozen prop that is repositioned every tick.
+local chassis = chip()
+local carrier = hologram.create(chassis:getPos(), chassis:getAngles(), "models/holograms/cube.mdl")
+carrier:setColor(HIDDEN)
+local seat = prop.createSeat(chassis:localToWorld(SEAT_OFFSET), chassis:localToWorldAngles(SEAT_ANGLE), SEAT_MODEL, true)
+
+chassis:setFrozen(true)
+chassis:setParent(carrier)
+seat:setFrozen(true)
+seat:setParent(carrier)
+seat:setLocalPos(SEAT_OFFSET)
+seat:setLocalAngles(SEAT_ANGLE)
+seat:setColor(HIDDEN)
+seat:setThirdPersonMode(false)
+local saddle = prop.createSeat(chassis:localToWorld(SADDLE_OFFSET), chassis:localToWorldAngles(SEAT_ANGLE), SEAT_MODEL, true)
+saddle:setFrozen(true)
+saddle:setParent(carrier)
+saddle:setLocalPos(SADDLE_OFFSET)
+saddle:setLocalAngles(SEAT_ANGLE)
+saddle:setColor(HIDDEN)
+saddle:setThirdPersonMode(false)
+
+local SV = {
+    pos = chassis:getPos() + chassis:getUp() * 20, up = chassis:getUp(), fwd = chassis:getForward(), vel = Vector(),
+    home = chassis:getPos() + chassis:getUp() * 20, air = false, airT = 0, height = CFG.RIDE, aim = chassis:getForward(), aimT = 0,
+    lamps = false, sprint = false, crouch = false, flags = -1, last = timer.curtime(), idle = false, idleT = 0,
+    filter = { chassis, seat, saddle, carrier }, nHit = 0, spin = 0, whistleT = 0, landT = 0, hello = {},
+    attack = false, jet = false, jetT = 0, jetStart = 0, slamReady = 0, modeT = 0, lockT = 0, hitFxT = 0, armT = 0,
+    cannonReady = 0, fireT = 0, powerT = 0, live = false, sentry = false, scanT = 0, seenT = 0, pounceReady = 0, aiJet = false, strafeSide = 1, strafeT = 0, burstT = 0, clampT = 0, coal = 1, coalSent = -1, coalT = 0, hatch = false, feedT = 0,
+    probeT = 0, probedH = -1, glanceT = 0, glanceA = 0, shownPos = Vector(), shownFwd = Vector(), shownUp = Vector(), lockReqT = 0,
+}
+SV.ground = groundFilter(SV.filter)
+local HP, HN, HW = {}, {}, {}
+
+local function flags()
+    return (SV.air and FLAG.AIR or 0) + ((SV.lamps or (SV.follow and not SV.driver)) and FLAG.LAMPS or 0) + (SV.sprint and FLAG.SPRINT or 0)
+        + (SV.crouch and FLAG.CROUCH or 0) + (SV.live and FLAG.MANNED or 0) + (SV.attack and FLAG.ATTACK or 0)
+        + (SV.jet and FLAG.JET or 0) + (SV.sentry and not SV.driver and FLAG.SENTRY or 0)
+        + (timer.curtime() < SV.clampT and FLAG.CLAMP or 0) + (SV.hatch and FLAG.HATCH or 0)
+end
+
+local function sendState(target)
+    net.start("sspider_state")
+    net.writeUInt(flags(), 10)
+    net.send(target)
+end
+
+local function sendFX(kind, at, at2)
+    net.start("sspider_fx")
+    net.writeUInt(kind, 4)
+    if at then net.writeVector(at) end
+    if at2 then net.writeVector(at2) end
+    net.send()
+end
+
+-- Living things and loose props are fair game; the rider, the machine and the owner's own props are not.
+local function isTarget(e)
+    if not isValid(e) or e == SV.driver or e == SV.gunner or e == SV.follow or e == chassis or e == seat or e == saddle or e == carrier then
+        return false
+    end
+    -- On its own it only harms players if SENTRY_PLAYERS allows it, and never its owner.
+    if e:isPlayer() then
+        if SV.sentry and not SV.driver then return CFG.SENTRY_PLAYERS and e ~= owner() and e:isAlive() end
+        return e:isAlive()
+    end
+    if e:isNPC() or e:isNextBot() then return true end
+    return e:getClass() == "prop_physics" and e:getOwner() ~= owner()
+end
+
+local function errText(err)
+    if type(err) == "table" then return tostring(err.message or err.msg or "unknown error") end
+    return tostring(err)
+end
+
+-- Staff owners hurt through staff.applyDamage, which also carries knockback; anyone else falls back to
+-- Entity:applyDamage. If both are refused the owner is told once, with the server's reason.
+local function damage(e, amount, dmgType, pos, force)
+    local attacker = isValid(SV.driver) and SV.driver or owner()
+    if staff and staff.applyDamage and pcall(staff.applyDamage, e, amount, attacker, chip(), dmgType, pos, force) then return true end
+    local ok, err = pcall(e.applyDamage, e, amount, attacker, chip(), dmgType, pos)
+    if ok then return true end
+    if not SV.warned then
+        SV.warned = true
+        print("Steam Spider: the server refused attack damage, so attacks are visual only: " .. errText(err))
+    end
+    return false
+end
+
+local function visible(from, e)
+    return not trace.line(from, e:obbCenterW(), SV.filter, MASK.SOLID_BRUSHONLY).Hit
+end
+
+-- One impact effect per volley is plenty; it marks where the attack connected.
+local function hitFX(at, now)
+    if now < SV.hitFxT then return end
+    SV.hitFxT = now + 0.25
+    sendFX(FX_KIND.HIT, at)
+end
+
+local function jet(now)
+    local src = SV.pos + SV.fwd * 150 - SV.up * 30
+    local dir = (SV.fwd - SV.up * 0.2):getNormalized()
+    for _, e in ipairs(find.inCone(src, dir, 520, 0.92, isTarget)) do
+        local at = e:obbCenterW()
+        if visible(src, e) and damage(e, 8, DAMAGE.BURN, at, (dir + SV.up * 0.25) * 12000) then hitFX(at, now) end
+    end
+end
+
+-- The front strike lands where the two front feet drive in, well ahead of the body, and the body lunges
+-- into it; victims are hurled forward and up, away from the machine.
+local function slam(now)
+    local up, fwd = SV.up, SV.fwd
+    local center = SV.pos + fwd * CFG.SLAM_REACH - up * (SV.height - 12)
+    if not SV.air then SV.vel = SV.vel + fwd * 260 end
+    for _, e in ipairs(find.inSphere(center, CFG.SLAM_RADIUS, isTarget)) do
+        local off = e:obbCenterW() - center
+        local d = off:getLength()
+        if visible(center + up * 20, e) then
+            local fall = 1 - math.min(d / CFG.SLAM_RADIUS, 1)
+            local push = ((off - up * off:dot(up)):getNormalized() * 0.5 + fwd * 0.8 + up * 0.7) * (10000 + 28000 * fall)
+            local at = e:obbCenterW()
+            if damage(e, 18 + 62 * fall, DAMAGE.CRUSH, at, push) then hitFX(at, now) end
+        end
+    end
+    if hasPermission("game.blastDamage") then pcall(game.blastDamage, center, CFG.SLAM_RADIUS * 0.8, 40) end
+    -- It leaves its mark: a scorch where the blow landed.
+    pcall(trace.decal, "Scorch", center + up * 30, center - up * 30, SV.filter)
+    sendFX(FX_KIND.SLAM, center)
+end
+
+-- The belly cannon: one heavy shell at the point locked on release (the centre of the rider's screen). The recoil
+-- shoves the machine back at once; the shell flies at SHELL_SPEED and detonates on arrival at that point, or at
+-- whatever it meets on the way there.
+local function fireCannon(now)
+    local up, fwd = SV.up, SV.fwd
+    local pv = CFG.CANNON_PIVOT
+    local pivot = SV.pos + fwd * pv.x + up:cross(fwd) * pv.y + up * pv.z
+    local target = SV.cannonTarget or pivot + cannonDir(SV.aim, fwd, up) * 6000
+    SV.cannonTarget = nil
+    local to = target - pivot
+    local reach = to:getLength()
+    if reach < 1 then return end
+    local dir = to / reach
+    local muzzle = pivot + dir * CFG.CANNON_LEN
+    local tr = trace.line(muzzle, muzzle + dir * math.max(reach - CFG.CANNON_LEN + 40, 40), SV.filter, MASK.SHOT)
+    local flat = dir - up * dir:dot(up)
+    if flat:getLengthSqr() > 0.01 then SV.vel = SV.vel - flat:getNormalized() * 420 end
+    SV.shell = {
+        at = now + math.max(tr.HitPos:getDistance(muzzle) / CFG.SHELL_SPEED, 0.04), pos = tr.HitPos, dir = dir,
+        normal = tr.Hit and tr.HitNormal or -dir, hit = tr.Hit, ent = tr.Entity,
+    }
+    sendFX(FX_KIND.FIRE, muzzle, tr.HitPos)
+end
+
+-- A direct hit for extra, then a big falloff blast that throws everything outward and up, and a scorch mark.
+local function detonate(shell, now)
+    local impact, dir, up = shell.pos, shell.dir, SV.up
+    if isTarget(shell.ent) then damage(shell.ent, 90, DAMAGE.BLAST, impact, dir * 45000) end
+    local back = impact + shell.normal * 20
+    for _, e in ipairs(find.inSphere(impact, CFG.CANNON_RADIUS, isTarget)) do
+        local off = e:obbCenterW() - impact
+        if visible(back, e) then
+            local fall = 1 - math.min(off:getLength() / CFG.CANNON_RADIUS, 1)
+            local push = (off:getNormalized() + up * 0.7 + dir * 0.4) * (15000 + 45000 * fall)
+            local at = e:obbCenterW()
+            if damage(e, 35 + 125 * fall, DAMAGE.BLAST, at, push) then hitFX(at, now) end
+        end
+    end
+    if hasPermission("game.blastDamage") then pcall(game.blastDamage, impact, CFG.CANNON_RADIUS, 60) end
+    if shell.hit then pcall(trace.decal, "Scorch", impact + shell.normal * 20, impact - shell.normal * 20, SV.filter) end
+end
+
+local function bite(now)
+    -- The landing crushes as well as bites: full damage under the jaws, falling off to the edge of the impact.
+    local src = SV.pos + SV.fwd * 130 - SV.up * 20
+    for _, e in ipairs(find.inSphere(src, 210, isTarget)) do
+        local off = e:obbCenterW() - src
+        local fall = 1 - math.min(off:getLength() / 210, 1)
+        local push = SV.fwd * 20000 + SV.up * 11000 + off:getNormalized() * 9000
+        local at = e:obbCenterW()
+        if damage(e, 45 + 75 * fall, DAMAGE.SLASH, at, push) then hitFX(at, now) end
+    end
+    sendFX(FX_KIND.BITE, src)
+end
+
+-- Lock onto whatever living thing sits nearest the rider's aim, out to a long range.
+local function sendLock(target)
+    if not isValid(SV.driver) then return end
+    net.start("sspider_lock")
+    net.writeBool(target ~= nil)
+    if target then net.writeEntity(target) end
+    net.send(SV.driver)
+end
+
+-- Every viewer is told what the machine is hunting, so the light it throws on its prey shows for everyone.
+local function sendPrey(t)
+    if t == SV.preySent then return end
+    SV.preySent = t
+    net.start("sspider_prey")
+    net.writeBool(t ~= nil)
+    if t then net.writeEntity(t) end
+    net.send()
+end
+
+-- The rider's client picks the lock target (it searches; the server only checks what it is told). A lock is
+-- dropped once a second if it is no longer a living target in range and in sight, or attack mode has ended.
+local function lockValid(e)
+    return isValid(e) and isTarget(e) and (e:isPlayer() or e:isNPC() or e:isNextBot())
+        and e:obbCenterW():getDistanceSqr(SV.pos) < 3200 * 3200 and visible(SV.pos, e)
+end
+
+local function setLock(e)
+    if e ~= SV.lock then
+        SV.lock = e
+        sendLock(e)
+    end
+    sendPrey(e)
+end
+
+local function updateLock(now)
+    if now < SV.lockT or (SV.sentry and not SV.driver) then return end
+    SV.lockT = now + 1
+    if SV.lock and not (SV.attack and SV.driver and lockValid(SV.lock)) then setLock(nil) end
+    if not SV.attack or not SV.driver then sendPrey(nil) end
+end
+
+net.receive("sspider_lockreq", function(len, ply)
+    local now = timer.curtime()
+    if ply ~= SV.driver or not SV.attack or now < SV.lockReqT or len > 64 then return end
+    SV.lockReqT = now + 0.1
+    local e = net.readBool() and net.readEntity() or nil
+    if e and not lockValid(e) then return end
+    setLock(e)
+end)
+
+local function finite(v) return v == v and v ~= math.huge and v ~= -math.huge end
+
+local function flatten(v, up, fallback)
+    local f = v - up * v:dot(up)
+    local len = f:getLength()
+    if len < 0.01 then return fallback end
+    return f / len
+end
+
+-- Only the ledge-wrap ray may report a surface the body is behind; for any other ray that is the far
+-- side of an edge just crested (the wall face below a lip), and following it drags the body back over.
+local function cast(a, b, weight, wrap)
+    local tr = trace.line(a, b, SV.ground, SURF)
+    if not solidHit(tr) or tr.StartSolid then return end
+    if not wrap and (SV.pos - tr.HitPos):dot(tr.HitNormal) < -4 then return end
+    local k = SV.nHit + 1
+    SV.nHit = k
+    local near = 1 - tr.Fraction
+    HP[k], HN[k], HW[k] = tr.HitPos, tr.HitNormal, weight * (near * near + 0.05)
+end
+
+-- Rays under the body, toward its four sides, along the direction of travel and back around a ledge.
+-- The travel ray outweighs the rest so a wall ahead takes over as the body closes on it.
+-- A surface it is being driven into outweighs the floor by far, so the body keeps rolling up onto it rather
+-- than stalling half-tilted; past 45 degrees the ray under the body lands on the wall and completes the turn.
+local function probe(now, moveDir, speed, pressing)
+    local pos, up, fwd = SV.pos, SV.up, SV.fwd
+    local left = up:cross(fwd)
+    local reach = SV.height * 2 + 40
+    SV.nHit = 0
+    cast(pos, pos - up * reach, 1)
+    cast(pos, pos + (fwd * 0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (fwd * -0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (left * 0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    cast(pos, pos + (left * -0.9 - up):getNormalized() * (reach * 1.3), 0.6)
+    if moveDir then
+        cast(pos, pos + moveDir * (CFG.PROBE + speed * 0.08), pressing and 8 or 2)
+        local over = pos + moveDir * 110 - up * (SV.height + 50)
+        cast(over, over - moveDir * 190, 1.2, true)
+    end
+    if now < SV.landT then cast(pos, pos - SV.landN * (reach * 1.5), 2.5, true) end
+end
+
+-- Turns v by the rotation that carries unit vector a onto unit vector b.
+local function carry(v, a, b)
+    local axis = a:cross(b)
+    local s = axis:getLength()
+    if s < 0.00001 then return v end
+    local k, c = axis / s, a:dot(b)
+    return v * c + k:cross(v) * s + k * (k:dot(v) * (1 - c))
+end
+
+local function ground(now, dt, ix, iy, sprint, crouch)
+    local up, fwd = SV.up, SV.fwd
+    local aim = flatten(SV.aim, up, fwd)
+    local wish = aim * ix + aim:cross(up) * iy
+    local wl = wish:getLength()
+    local target, spin = Vector(), 0
+    local left = up:cross(fwd)
+    if wl > 0.01 then
+        local top = (sprint and CFG.SPRINT or CFG.WALK) * (crouch and 0.55 or 1) * (ix < 0 and 0.7 or 1)
+        target = wish * (top / wl)
+    end
+    -- The steam jet's recoil shoves the whole machine back while it fires.
+    if SV.jet and now - SV.jetStart >= CFG.JET_CHARGE then target = target - fwd * CFG.JET_RECOIL end
+    -- On the move it turns toward the camera; in attack mode it also squares up to your aim when still.
+    -- It holds its heading while the cannon charges, so the locked shot stays on target.
+    -- It holds still while arming, so the transformation plays out facing where it started.
+    if (wl > 0.01 or (SV.attack and SV.live) or (not SV.driver and (SV.sentry or SV.follow ~= nil or SV.garage ~= nil))) and not SV.cannonAt and not (SV.attack and now < SV.armT) then
+        spin = math.clamp(math.atan2(aim:dot(left), aim:dot(fwd)) * 7, -CFG.TURN, CFG.TURN)
+    end
+    -- Turn rate eases in and out, so the heavy body swings round instead of snapping.
+    SV.spin = SV.spin + (spin - SV.spin) * math.min(dt * 10, 1)
+    local turn = SV.spin * dt
+    fwd = (fwd * math.cos(turn) + left * math.sin(turn)):getNormalized()
+    local vel = SV.vel + (target - SV.vel) * (1 - math.exp(-(wl > 0.01 and 4.5 or 6) * dt))
+    local speed = vel:getLength()
+    local pos = SV.pos + vel * dt
+    SV.pos, SV.fwd = pos, fwd
+
+    -- Standing still and settled (no input, not turning, height steady), the surface cannot have changed under
+    -- it, so the ground is only re-checked twice a second instead of every tick.
+    if wl < 0.01 and speed < 0.5 and math.abs(SV.spin) < 0.001 and math.abs(SV.height - SV.probedH) < 0.05 and now < SV.probeT then
+        SV.vel = Vector()
+        return
+    end
+    SV.probeT, SV.probedH = now + 0.5, SV.height
+
+    -- Probe along where it is being driven, not only where it is moving: pressed against a wall its speed
+    -- drops to nothing, and a probe that follows speed would lose the wall just as the climb begins.
+    local heading = (wl > 0.01 and wish / wl) or (speed > 15 and vel / speed) or nil
+    probe(now, heading, speed, wl > 0.01)
+    local n = SV.nHit
+    if n == 0 then
+        SV.air, SV.airT, SV.vel = true, now, vel
+        return
+    end
+
+    local sum, best = Vector(), 1
+    for i = 1, n do
+        sum = sum + HN[i] * HW[i]
+        if HW[i] > HW[best] then best = i end
+    end
+    local sl = sum:getLength()
+    if sl > 0.05 then
+        local blended = up + (sum / sl - up) * math.min(dt * 8, 1)
+        if blended:getLengthSqr() > 0.01 then
+            -- Heading and momentum turn with the body, so climbing up a wall carries on over the top.
+            blended = blended:getNormalized()
+            vel, fwd = carry(vel, up, blended), carry(fwd, up, blended)
+            up = blended
+        end
+    end
+
+    -- Hold ride height off the dominant surface; anything else only pushes the body clear, and only
+    -- when the hit itself is close, since a short curb or lip's plane extends far past the real face.
+    local h, clear = SV.height, SV.height * 0.6
+    local bn = HN[best]
+    local need = clear + (h - clear) * math.clamp(bn:dot(up), 0, 1)
+    pos = pos + bn * ((need - (pos - HP[best]):dot(bn)) * math.min(dt * 10, 1))
+    local worst, wn = 0, nil
+    for i = 1, n do
+        local off = pos - HP[i]
+        local dist = off:dot(HN[i])
+        if i ~= best and dist > 0 and off:getLengthSqr() < h * h then
+            local v = clear + (h - clear) * math.clamp(HN[i]:dot(up), 0, 1) - dist
+            if v > worst then worst, wn = v, HN[i] end
+        end
+    end
+    if wn then
+        pos = pos + wn * (worst * math.min(dt * 12, 1))
+        local into = vel:dot(wn)
+        if into < 0 then vel = vel - wn * into end
+    end
+
+    local kept = vel - up * vel:dot(up)
+    local kl = kept:getLength()
+    SV.vel = kl > 1 and kept * (math.min(speed, vel:getLength()) / kl) or kept
+    SV.pos, SV.up, SV.fwd = pos, up, flatten(fwd, up, flatten(SV.fwd, up, up:cross(WORLD_UP):getNormalized()))
+end
+
+local function airborne(now, dt)
+    local vel = SV.vel - WORLD_UP * (CFG.GRAVITY * dt)
+    local to = SV.pos + vel * dt
+    local tr = trace.hull(SV.pos, to, HULL_MIN, HULL_MAX, SV.ground, SURF)
+    if tr.StartSolid then
+        -- Embedded in geometry: climb out, and let the airborne timeout send it home if that fails.
+        SV.pos, vel = SV.pos + WORLD_UP * 10, Vector()
+    elseif solidHit(tr) then
+        local n = tr.HitNormal
+        SV.pos, SV.air, SV.landN, SV.landT = tr.HitPos, false, n, now + 0.5
+        vel = (vel - n * vel:dot(n)) * 0.6
+    else
+        SV.pos = to
+    end
+    SV.vel = vel
+    local up = SV.up + (WORLD_UP - SV.up) * math.min(dt * 2.5, 1) + SV.fwd * 0.002
+    SV.up = up:getNormalized()
+    SV.fwd = flatten(SV.fwd, SV.up, SV.up:cross(WORLD_UP):getNormalized())
+    if now - SV.airT > 8 or SV.pos.z < -15000 then
+        SV.pos, SV.vel, SV.up, SV.airT = SV.home, Vector(), WORLD_UP, now
+        SV.fwd = flatten(SV.fwd, WORLD_UP, Vector(1, 0, 0))
+    end
+end
+
+local function key(a, b)
+    return (SV.driver:keyDown(a) and 1 or 0) - (SV.driver:keyDown(b) and 1 or 0)
+end
+
+-- The seat is the only way aboard: the chip connects the rider's HUD itself on entry and drops it on exit,
+-- so nothing else can hand someone the camera without seating them.
+-- Traces skip the machine and whoever rides it; rebuilt without gaps, because a nil inside the list would end it.
+local function rebuildFilter()
+    local f = { chassis, seat, saddle, carrier }
+    if isValid(SV.driver) then f[#f + 1] = SV.driver end
+    if isValid(SV.gunner) then f[#f + 1] = SV.gunner end
+    SV.filter = f
+    SV.ground = groundFilter(f)
+end
+
+local function setDriver(ply)
+    local old = SV.driver
+    if old == ply then return end
+    if isValid(old) then pcall(enableHud, old, false) end
+    SV.driver, SV.aiJet, SV.prey = ply, false, nil
+    rebuildFilter()
+    if ply then
+        SV.aim, SV.aimT, SV.idle, SV.idleT = SV.fwd, 0, false, 0
+        pcall(enableHud, ply, true)
+    else
+        SV.jet, SV.slamAt, SV.cannonAt, SV.pounceT, SV.pounceAt, SV.lock = false, nil, nil, nil, nil, nil
+        -- A sentinel keeps its weapons out and guards the spot where its rider left it.
+        if SV.sentry then SV.post, SV.postFwd = SV.pos, SV.fwd else SV.attack = false end
+    end
+end
+
+-- The saddle rider: chase camera and HUD, and the belly cannon in attack mode. The driver keeps everything else.
+local function setGunner(ply)
+    local old = SV.gunner
+    if old == ply then return end
+    if isValid(old) then
+        pcall(enableHud, old, false)
+        net.start("sspider_role")
+        net.writeBool(false)
+        net.send(old)
+    end
+    SV.gunner = ply
+    rebuildFilter()
+    if ply then
+        pcall(enableHud, ply, true)
+        net.start("sspider_role")
+        net.writeBool(true)
+        net.send(ply)
+    end
+end
+
+-- A frozen, parented seat keeps its physics object where it spawned, and that is what E-to-enter traces
+-- against; carrying it along keeps the seats enterable wherever the spider walks.
+local function syncSeat()
+    for _, s in ipairs({ seat, saddle }) do
+        local phys = s:getPhysicsObject()
+        if phys and phys:isValid() then
+            phys:setPos(s:getPos())
+            phys:setAngles(s:getAngles())
+        end
+    end
+end
+
+-- Pounce: a ballistic leap solved to land the jaws on the target. `to` is the offset to it; the flight time
+-- grows with distance, the target is led by its velocity, and the launch replaces whatever speed the machine
+-- had, so a running start can no longer carry it past.
+local function pounce(now, to, tvel)
+    local up = SV.up
+    local T = math.clamp(to:getLength() / 850, 0.55, 1.15)
+    local land = to + (tvel or Vector()) * T
+    local rise = land:dot(up)
+    local reach = math.clamp((land - up * rise):getLength() - 150, 60, 1000)
+    local vz = math.clamp(0.5 * CFG.GRAVITY * T + rise / T, 160, 720)
+    SV.vel = up * vz + flatten(land, up, SV.fwd) * (reach / T)
+    SV.pounceT = now
+end
+
+-- The pounce coils first: the body drops low with a screech while pressure builds, then springs.
+local function startPounce(now, target)
+    SV.pounceAt, SV.pounceTarget = now + CFG.POUNCE_COIL, target
+    sendFX(FX_KIND.POUNCE)
+end
+
+local function launchPounce(now)
+    local t = SV.pounceTarget
+    SV.pounceAt, SV.pounceTarget = nil, nil
+    if SV.air then return end
+    if isValid(t) then pounce(now, t:obbCenterW() - SV.pos, t:getVelocity()) else pounce(now, SV.fwd * 800) end
+    SV.air, SV.airT = true, now
+    sendFX(FX_KIND.LEAP)
+end
+
+local function setAttack(on, now)
+    if SV.attack == on then return end
+    SV.attack = on
+    if on then
+        -- Every control stays locked, F included, until the arming animation has fully settled.
+        SV.armT = now + CFG.ARM_TIME + 0.6
+        SV.modeT = SV.armT
+    else
+        SV.jet, SV.slamAt, SV.cannonAt, SV.lock = false, nil, nil, nil
+        sendLock(nil)
+    end
+end
+
+local function sentryTarget(e)
+    if not isValid(e) or e == SV.driver or e == SV.gunner or e == SV.follow then return false end
+    if e:isPlayer() then return CFG.SENTRY_PLAYERS and e ~= owner() and e:isAlive() end
+    return (e:isNPC() or e:isNextBot()) and e:getHealth() > 0
+end
+
+-- Pathing: a feeler ray at body height toward the goal. If a wall blocks it, the spider picks the side that opens
+-- up sooner and holds that side until the way to the goal is clear again, so it walks round buildings. After
+-- SENTRY_CLIMB seconds with no way round it heads straight in and climbs. Re-planned five times a second.
+-- The feeler is a box the size of the hull, not a thin ray: a doorway is open along its centre line but far
+-- too small for the body, so it reads as blocked, while a tunnel the machine fits through reads as open.
+-- Things lower than about 55 units off the ground pass under the box; the legs step over those.
+local PATH_MIN, PATH_MAX = Vector(-70, -70, -40), Vector(70, 70, 70)
+local function feelerClear(dir)
+    local to = SV.pos + dir * 320
+    local tr = trace.hull(SV.pos, to, PATH_MIN, PATH_MAX, SV.ground, SURF)
+    -- Hugging a wall the box can start inside it; then only the centre line can be judged.
+    if tr.StartSolid then tr = trace.line(SV.pos, to, SV.ground, SURF) end
+    return not tr.Hit or tr.HitNormal:dot(SV.up) > 0.7
+end
+
+-- On a wall or ceiling. A goal mostly straight off the face projects to almost nothing, so it chooses: a goal
+-- out in front of the wall means climb down to it, one behind it means climb up and over. It checks its own
+-- progress each second; wedged under a ledge or overhang it angles off 70 degrees, alternating sides, and if
+-- that fails three times running it pushes off the surface and drops, to re-path from the ground.
+local function wallSteer(goal, now)
+    local n = SV.up
+    local g = goal - n * goal:dot(n)
+    local gl = g:getLength()
+    if gl < 0.35 then
+        -- A goal higher up always means climb: down into a gap is never the way to a roof across it.
+        local down = flatten(-WORLD_UP, n, SV.fwd)
+        g = (goal:dot(n) > 0 and goal.z < 0.15) and down or -down
+    else
+        g = g / gl
+    end
+    if now >= (SV.wallProgT or 0) then
+        local moved = SV.wallProgPos and SV.pos:getDistance(SV.wallProgPos) or 100
+        SV.wallProgPos, SV.wallProgT = SV.pos, now + 1
+        SV.wallJam = moved < 30 and (SV.wallJam or 0) + 1 or 0
+    end
+    local jam = SV.wallJam or 0
+    if jam >= 3 then
+        SV.wallJam, SV.air, SV.airT = 0, true, now
+        SV.vel = n * 240 + WORLD_UP * 60
+        return g
+    elseif jam >= 1 then
+        local a = math.rad(70) * (jam % 2 == 1 and 1 or -1)
+        g = g * math.cos(a) + n:cross(g) * math.sin(a)
+    end
+    return g
+end
+
+-- Gap crossing: when the ground drops away just ahead but there is a landing at about the same height within
+-- leaping range, with nothing in the way, it jumps across instead of walking off and climbing down into the gap.
+local function gapLeap(now, g)
+    if now < (SV.gapT or 0) or SV.air then return false end
+    local up = SV.up
+    local feet = SV.pos - up * SV.height
+    local near = feet + g * 150
+    if trace.line(near + up * 60, near - up * 140, SV.ground, SURF).Hit then return false end
+    SV.gapT = now + 0.5
+    for dist = 240, 520, 70 do
+        local p = feet + g * dist
+        local tr = trace.line(p + up * 140, p - up * 140, SV.ground, SURF)
+        if tr.Hit and not tr.StartSolid and tr.HitNormal:dot(up) > 0.7 then
+            local land = tr.HitPos + up * SV.height
+            if trace.hull(SV.pos + up * 40, land + up * 40, HULL_MIN, HULL_MAX, SV.ground, SURF).Hit then return false end
+            local to = land - SV.pos
+            local T = math.clamp(dist / 700, 0.5, 0.85)
+            local rise = to:dot(up)
+            SV.vel = up * (0.5 * CFG.GRAVITY * T + rise / T) + (to - up * rise) / T
+            SV.air, SV.airT, SV.gapT = true, now, now + 2
+            sendFX(FX_KIND.LEAP)
+            return true
+        end
+    end
+    return false
+end
+
+-- `direct` skips walking round obstacles (for a rooftop goal it should climb to), but wall handling still applies.
+local function steer(goal, now, direct)
+    local up = SV.up
+    if up.z < 0.7 then
+        SV.blockT, SV.side, SV.jammed = nil, nil, 0
+        return wallSteer(goal, now)
+    end
+    SV.wallJam = 0
+    local g = flatten(goal, up, SV.fwd)
+    if gapLeap(now, g) then return g end
+    if direct then return g end
+    if now < (SV.steerT or 0) and SV.steerDir then return SV.steerDir end
+    SV.steerT = now + 0.2
+    -- Stuck check: trying to move but under 40 units of progress in a second means the way it chose is
+    -- jammed. It tries the other way round first; stuck again, the climb countdown starts.
+    if now >= (SV.progT or 0) then
+        local moved = SV.progPos and SV.pos:getDistance(SV.progPos) or 100
+        SV.progPos, SV.progT = SV.pos, now + 1
+        if moved < 40 then
+            if SV.side then SV.side = -SV.side end
+            SV.blockT = SV.blockT or now
+            SV.jammed = (SV.jammed or 0) + 1
+        else
+            SV.jammed = 0
+        end
+    end
+    local dir = g
+    if feelerClear(g) and (SV.jammed or 0) < 2 then
+        SV.blockT, SV.side = nil, nil
+    else
+        SV.blockT = SV.blockT or now
+        if now - SV.blockT < CFG.SENTRY_CLIMB then
+            local left = up:cross(g)
+            local function turned(deg, side)
+                local a = math.rad(deg) * side
+                return g * math.cos(a) + left * math.sin(a)
+            end
+            if not SV.side then
+                for deg = 30, 150, 30 do
+                    local l, r = feelerClear(turned(deg, 1)), feelerClear(turned(deg, -1))
+                    if l or r then
+                        SV.side = (l and r) and (math.random() < 0.5 and 1 or -1) or (l and 1 or -1)
+                        break
+                    end
+                end
+            end
+            if SV.side then
+                for deg = 30, 150, 30 do
+                    local d = turned(deg, SV.side)
+                    if feelerClear(d) then
+                        dir = d
+                        break
+                    end
+                end
+            end
+        end
+    end
+    SV.steerDir = dir
+    return dir
+end
+
+-- The sentinel's brain, run in place of a driver's keys. It keeps the nearest visible threat, arms, then
+-- fights by range: cannon from afar, a pounce to close in, the steam jet at mid range and the front strike
+-- up close. With nothing left it stands down, walks back to its post and sweeps its lamps across the area.
+-- Returns the forward input and whether to sprint.
+-- Where to go to meet the leader. If it can see them on its own level it heads for a spot about 260 in front
+-- of them (shortened if a wall is there). Otherwise it heads straight for them wherever they are; if that way
+-- jams, it walks the breadcrumb trail of where they have been, so it goes round and in the way they did.
+-- Returns the goal point, whether the leader is directly reachable, and the arrival radius.
+local function followGoal()
+    local lead = SV.follow
+    local lp = lead:getPos()
+    local trail = SV.trail
+    if #trail == 0 or lp:getDistance(trail[#trail]) > 120 then
+        trail[#trail + 1] = lp
+        if #trail > 60 then table.remove(trail, 1) end
+    end
+    local feet = SV.pos - SV.up * SV.height
+    local function reach(p)
+        return math.abs(p.z - feet.z) < 120 and not trace.line(SV.pos, p + Vector(0, 0, 40), SV.filter, MASK.SOLID_BRUSHONLY).Hit
+    end
+    if reach(lp) then
+        -- Caught up: the trail behind is no longer needed.
+        for i = #trail - 1, 1, -1 do table.remove(trail, i) end
+        local f = lead:getForward()
+        f = Vector(f.x, f.y, 0)
+        if f:getLengthSqr() < 0.01 then return lp, true, 220 end
+        f = f:getNormalized()
+        local eye = lp + Vector(0, 0, 40)
+        local tr = trace.line(eye, eye + f * 260, SV.filter, MASK.SOLID_BRUSHONLY)
+        local room = tr.Fraction * 260 - 90
+        if room < 120 then return lp, true, 220 end
+        return lp + f * room, true, 110
+    end
+    -- Out of sight or on another level it still heads straight for them, pathing round, over and across
+    -- whatever is in the way. Only when that way is jammed does it fall back to walking their trail.
+    while #trail > 1 and (trail[1]:getDistance(feet) < 160 or reach(trail[2])) do table.remove(trail, 1) end
+    local jammed = (SV.jammed or 0) >= 2 or (SV.wallJam or 0) >= 2
+    if jammed and #trail > 1 then return trail[1], false, 160 end
+    return lp, false, 160
+end
+-- Follow (standard): meet the leader on their level and stand in front of them, facing them, sprinting to catch
+-- up. Returns the forward input and whether to sprint.
+local function followStep(now)
+    local goal, direct, arrive = followGoal()
+    local feet = SV.pos - SV.up * SV.height
+    local lead = SV.follow:getPos()
+    if direct then
+        local gap = lead:getDistance(feet)
+        -- Met: on the leader's level, in sight, at the spot in front of them. It turns to face them.
+        if goal:getDistance(feet) < arrive or gap < 170 then
+            SV.aim = flatten(lead - SV.pos, SV.up, SV.fwd)
+            return gap < 120 and -1 or 0, false
+        end
+    end
+    local dir = (goal - SV.pos):getNormalized()
+    SV.aim = steer(dir, now, goal.z - feet.z > 150)
+    return 1, goal:getDistance(feet) > 700
+end
+local function sentry(now)
+    local up, fwd = SV.up, SV.fwd
+    local eye = SV.pos + up * 30
+    local t = SV.prey
+    if now >= SV.scanT then
+        -- Hunting it checks often; on watch with nothing about, less.
+        SV.scanT = now + (SV.prey and 0.3 or 0.6)
+        -- Its territory is a circle round the post: a little slack before letting go, so edge cases do not flicker.
+        if t and (not sentryTarget(t) or t:obbCenterW():getDistanceSqr(SV.post) > (CFG.SENTRY_RANGE * 1.1) ^ 2) then t = nil end
+        if t then
+            -- A threat that ducks out of sight is still hunted for a few seconds before it is dropped.
+            if visible(eye, t) then SV.seenT = now elseif now - SV.seenT > 4 then t = nil end
+        end
+        if not t then
+            local best = math.huge
+            -- Only NPCs (and players, if allowed) are candidates, found by class: a sphere search would run the
+            -- filter over every prop in a 2200 radius.
+            local cand = find.byClass("npc_*")
+            if CFG.SENTRY_PLAYERS then for _, p in ipairs(find.allPlayers()) do cand[#cand + 1] = p end end
+            for _, e in ipairs(cand) do
+                if e:getPos():getDistanceSqr(SV.post) <= CFG.SENTRY_RANGE ^ 2 and sentryTarget(e) then
+                    local d = e:obbCenterW():getDistanceSqr(SV.pos)
+                    if d < best and visible(eye, e) then t, best = e, d end
+                end
+            end
+            if t then
+                SV.seenT = now
+                -- A fresh contact sounds the alarm, at most once every few seconds.
+                if now >= (SV.alertT or 0) then
+                    SV.alertT = now + 4
+                    sendFX(FX_KIND.ALERT)
+                end
+            end
+        end
+        SV.prey, SV.lock = t, t
+        sendPrey(t)
+    end
+    SV.aiJet = false
+    -- On guard it stays armed the whole time, so a threat is met at once instead of after a transformation.
+    if not SV.attack then setAttack(true, now) end
+    if not isValid(t) then
+        SV.prey = nil
+        -- Escorting, it keeps a respectful gap behind its leader instead of walking into them.
+        local home = SV.post - SV.pos
+        local near = SV.follow and 380 or 150
+        if home:getLengthSqr() > near * near then
+            -- A post well above it (a rooftop) is reached by climbing straight up, not by walking round.
+            local above = home.z > 150
+            SV.aim = steer(home:getNormalized(), now, above)
+            return 1, SV.follow ~= nil and home:getLength() > 900
+        end
+        if SV.follow then
+            SV.aim = flatten(home, up, fwd)
+            return 0, false
+        end
+        local ahead = flatten(SV.postFwd, up, fwd)
+        -- On watch it glances: it holds a heading for a few seconds, then turns to a new one within 60 degrees
+        -- of its post's facing. Standing still most of the time is far cheaper than sweeping without pause.
+        if now >= SV.glanceT then SV.glanceA, SV.glanceT = math.rand(-1.05, 1.05), now + math.rand(4, 8) end
+        local a = SV.glanceA
+        SV.aim = ahead * math.cos(a) + up:cross(ahead) * math.sin(a)
+        return 0, false
+    end
+
+    local tp = t:obbCenterW()
+    local to = tp - SV.pos
+    local d = math.max(to:getLength(), 1)
+    SV.aim = to / d
+    if now < SV.armT then return 0, false end
+    local facing = flatten(to, up, fwd):dot(fwd)
+    local clear = now - SV.seenT < 0.4
+    local busy = SV.slamAt or SV.cannonAt or SV.pounceAt or SV.air
+    -- Sidesteps are short bursts: to relocate after a cannon shot, and to slip something rushing it while the
+    -- strike recharges. Each burst picks the open side.
+    local right = flatten(SV.aim, up, fwd):cross(up)
+    local function burst(len)
+        if now < SV.burstT then return end
+        local s = math.random() < 0.5 and 1 or -1
+        if not feelerClear(right * s) then s = -s end
+        SV.strafeSide, SV.burstT = s, now + len
+    end
+    local sinceShot = now - (SV.cannonReady - CFG.CANNON_COOLDOWN)
+    if sinceShot >= 0 and sinceShot < 0.2 then burst(1.2) end
+    if d < 220 and now < SV.slamReady - 0.4 then burst(0.7) end
+    -- Never while winding up or charging: those need it planted.
+    local side = (now < SV.burstT and not busy) and SV.strafeSide or 0
+
+    -- It never stands off: every moment is spent closing in or hurting something.
+    if d < 360 then
+        if not busy and facing > 0.85 and now >= SV.slamReady then
+            SV.slamAt, SV.slamReady = now + CFG.SLAM_WIND + CFG.SLAM_STRIKE, now + CFG.SLAM_COOLDOWN
+            sendFX(FX_KIND.WINDUP)
+        end
+        -- Up close it scalds while it waits on the strike, circling to sweep the jet across its prey, and
+        -- backs off only something right under its jaws.
+        SV.aiJet = clear and facing > 0.8
+        if busy then return 0, false, 0 end
+        return d < 160 and -1 or 0, false, side ~= 0 and side or SV.strafeSide * 0.5
+    end
+    if not busy and clear then
+        -- The cannon opens a fight or answers prey that keeps its distance; it lines up and fires at once.
+        if d > 600 and now >= SV.cannonReady and facing > 0.97 then
+            local pv = CFG.CANNON_PIVOT
+            local pivot = SV.pos + fwd * pv.x + up:cross(fwd) * pv.y + up * pv.z
+            local aimAt = tp + t:getVelocity() * (d / CFG.SHELL_SPEED + CFG.CANNON_CHARGE)
+            local shot = aimAt - pivot
+            if shot:dot(fwd) > 0 then
+                SV.cannonTarget = aimAt
+                SV.cannonAt, SV.cannonReady = now + CFG.CANNON_CHARGE, now + CFG.CANNON_CHARGE + CFG.CANNON_COOLDOWN
+                sendFX(FX_KIND.CHARGE, shot:getNormalized())
+                return 0, false, 0
+            end
+        end
+        -- Whenever the pounce is ready and the prey is in leaping range, it goes.
+        if d < 1100 and now >= SV.pounceReady and facing > 0.9 then
+            startPounce(now, t)
+            SV.pounceReady = now + 4
+            return 0, false, 0
+        end
+    end
+    if busy then return 0, false, 0 end
+    -- Otherwise it charges: scalding as it comes in from jet range, sprinting from further out, side-stepping
+    -- only in the short bursts after a shot. Out of sight it paths round buildings to get there.
+    SV.aiJet = clear and d < 560 and facing > 0.85
+    if not clear then SV.aim = steer(SV.aim, now) end
+    return 1, d > 600, side
+end
+
+-- Going home (!garage): out to the point in front of the garage's ramp, straight in to the turntable, then it
+-- centres itself exactly and squares up to the door. There the trip ends with everything switched off:
+-- sentinel, attack mode and lamps, and then the normal power-down.
+local function garageStep(now)
+    local g = SV.garage
+    local feet = SV.pos - SV.up * SV.height
+    if g.stage == 1 then
+        -- Near the approach point, or already lined up in front of the door: head in.
+        local rel = feet - g.park
+        local along = rel:dot(g.fwd)
+        local side = (rel - g.fwd * along - WORLD_UP * rel.z):getLength()
+        if feet:getDistance(g.front) < 140 or (along > 0 and side < 180) then g.stage = 2 end
+    end
+    local goal = g.stage == 1 and g.front or g.park
+    local to = goal - feet
+    local d = to:getLength()
+    if g.stage == 2 and d < 70 then
+        -- On the deck: glide onto the exact centre while squaring up to the door, then shut everything off.
+        SV.aim = g.fwd
+        local slip = to - SV.up * to:dot(SV.up)
+        SV.pos, SV.vel = SV.pos + slip * 0.07, Vector()
+        if slip:getLengthSqr() < 0.25 and SV.fwd:dot(g.fwd) > 0.99995 then
+            SV.pos, SV.fwd = SV.pos + slip, flatten(g.fwd, SV.up, SV.fwd)
+            SV.garage, SV.sentry, SV.follow, SV.lamps, SV.prey = nil, false, nil, false, nil
+            setAttack(false, now)
+            sendPrey(nil)
+            -- Viewers shuffle its feet into the exact rest stance.
+            sendFX(FX_KIND.SQUARE)
+        end
+        return 0, false
+    end
+    SV.aim = steer((goal - SV.pos):getNormalized(), now, to.z > 150)
+    return 1, d > 900
+end
+
+-- !garage (owner only): ask the owner's Spider Garage chip where to park and walk there. Saying it again cancels.
+hook.add("PlayerSay", "sspider_garage", function(ply, text)
+    if ply ~= owner() or string.lower(string.trim(text)) ~= "!garage" then return end
+    if SV.garage then
+        SV.garage = nil
+        print("Steam Spider: no longer heading to the garage")
+        return
+    end
+    local garage
+    for _, e in ipairs(find.byClass("starfall_processor")) do
+        if e:getChipName() == "Spider Garage" and e:getOwner() == owner() then
+            garage = e
+            break
+        end
+    end
+    if not garage then
+        print("Steam Spider: you have no Spider Garage chip spawned")
+        return
+    end
+    local ok, res = pcall(hook.runRemote, garage, "where")
+    local r = ok and res and res[1]
+    if not r or not r[1] or not r[2] or not r[3] then
+        print("Steam Spider: the garage did not answer")
+        return
+    end
+    SV.garage = { front = r[1], park = r[2], fwd = r[3], stage = 1 }
+    SV.follow, SV.idle, SV.idleT, SV.prey = nil, false, 0, nil
+    print("Steam Spider: heading home to the garage")
+end)
+
+-- The garage's turntable turning under it. Accepted only from the owner's own Spider Garage chip, only while
+-- nobody is driving and it stands on the deck, and only in small steps.
+hook.add("remote", "sspider_turntable", function(sender, sendOwner, cmd, centre, deg)
+    if sendOwner ~= owner() or cmd ~= "turn" or not isValid(sender) or sender:getChipName() ~= "Spider Garage" then return end
+    if type(deg) ~= "number" or deg ~= deg or math.abs(deg) > 10 or SV.driver or SV.air or SV.garage then return end
+    local off = SV.pos - centre
+    if not finite(off.x) or not finite(off.y) or off.x * off.x + off.y * off.y > 260 * 260 then return end
+    local c, s = math.cos(math.rad(deg)), math.sin(math.rad(deg))
+    SV.pos = centre + Vector(off.x * c - off.y * s, off.x * s + off.y * c, off.z)
+    SV.fwd = Vector(SV.fwd.x * c - SV.fwd.y * s, SV.fwd.x * s + SV.fwd.y * c, SV.fwd.z)
+    -- Viewers are told to hold its legs rigid while it turns, and released shortly after the last step.
+    local was = timer.curtime() < SV.clampT
+    SV.clampT = timer.curtime() + 0.8
+    if not was then sendState() end
+    timer.create("sspider_unclamp", 0.9, 1, function() sendState() end)
+    -- It may be powered down and asleep, so the carrier is moved here and not left to the next tick.
+    carrier:setPos(SV.pos)
+    carrier:setAngles(SV.fwd:getAngleEx(SV.up))
+    syncSeat()
+end)
+
+hook.add("PlayerSay", "sspider_follow", function(ply, text)
+    if ply ~= owner() then return end
+    local cmd, arg = string.match(string.trim(text), "^(%S+)%s*(.-)$")
+    if not cmd or string.lower(cmd) ~= "!follow" then return end
+    if arg == "" and SV.follow then
+        SV.follow = nil
+        print("Steam Spider: no longer following")
+        return
+    end
+    local lead = arg == "" and owner() or nil
+    if arg ~= "" then
+        local want = string.lower(arg)
+        for _, p in ipairs(find.allPlayers()) do
+            if string.find(string.lower(p:getName()), want, 1, true) then
+                lead = p
+                break
+            end
+        end
+    end
+    if not lead then
+        print("Steam Spider: no player matches \"" .. arg .. "\"")
+        return
+    end
+    SV.follow, SV.idle, SV.idleT, SV.prey, SV.trail = lead, false, 0, nil, {}
+    print("Steam Spider: following " .. lead:getName() .. (SV.sentry and ", guarding them in sentinel mode" or ""))
+end)
+
+hook.add("PlayerSay", "sspider_sentinel", function(ply, text)
+    if ply ~= owner() or string.lower(string.trim(text)) ~= "!sentinel" then return end
+    SV.sentry = not SV.sentry
+    SV.post, SV.postFwd, SV.prey, SV.aiJet, SV.idle, SV.idleT = SV.pos, SV.fwd, nil, false, false, 0
+    if not SV.sentry and not SV.driver then setAttack(false, timer.curtime()) end
+    if not SV.sentry then sendPrey(nil) end
+    print("Steam Spider: sentinel mode " .. (SV.sentry and "on, guarding this spot" or "off"))
+end)
+
+-- Coal lumps from the Spider Garage's bunker: these models, spawned by the same owner.
+local COAL_MODELS = { ["models/props_junk/rock001a.mdl"] = true, ["models/props_debris/concrete_chunk04a.mdl"] = true }
+local function isCoal(e)
+    return isValid(e) and COAL_MODELS[e:getModel()] and e:getOwner() == owner()
+end
+
+local function hatchWorld()
+    local p, up, fwd = CFG.HATCH_POS, SV.up, SV.fwd
+    return SV.pos + fwd * p.x + up:cross(fwd) * p.y + up * p.z
+end
+
+local function sendCoal(target)
+    if not CFG.COAL then return end
+    net.start("sspider_coal")
+    net.writeUInt(math.clamp(math.ceil(SV.coal * 100), 0, 100), 7)
+    net.send(target)
+end
+
+-- Burns coal while powered (more on the move, in attack mode and with the jet), feeds lumps dropped in at an
+-- open firebox, and keeps viewers' gauges current. It runs even while the machine is powered down and asleep.
+local function coalTick(now, dt, live)
+    if not CFG.COAL then return end
+    if live and now - SV.powerT >= CFG.POWER_UP then
+        local load = 1 + 3 * math.min(SV.vel:getLength() / CFG.SPRINT, 1) + (SV.attack and 1 or 0) + (SV.jet and 4 or 0)
+        SV.coal = math.max(SV.coal - CFG.COAL_BURN * load * dt, 0)
+    end
+    if SV.hatch and now >= SV.feedT then
+        SV.feedT = now + 0.25
+        local mouth = hatchWorld()
+        for _, e in ipairs(find.inSphere(mouth, 60, isCoal)) do
+            if SV.coal < 1 and pcall(e.remove, e) then
+                SV.coal = math.min(SV.coal + CFG.COAL_LUMP, 1)
+                sendFX(FX_KIND.STOKE, mouth)
+            end
+        end
+    end
+    local pct = math.ceil(SV.coal * 100)
+    if pct ~= SV.coalSent and now >= SV.coalT then
+        SV.coalSent, SV.coalT = pct, now + 1
+        sendCoal()
+    end
+end
+
+-- E at the back of the boiler, while it is powered down, swings the firebox door open or shut. Anyone may.
+hook.add("KeyPress", "sspider_hatch", function(ply, button)
+    if button ~= IN_KEY.USE or not CFG.COAL or SV.live then return end
+    local to = hatchWorld() - ply:getShootPos()
+    local d = to:getLength()
+    if d > 120 or d < 1 or (to / d):dot(ply:getAimVector()) < 0.8 then return end
+    SV.hatch = not SV.hatch
+    SV.idle, SV.idleT = false, 0
+    sendState()
+end)
+
+hook.add("tick", "sspider_move", function()
+    if not chassis:isValid() or not carrier:isValid() or not seat:isValid() or not saddle:isValid() then return end
+    local now = timer.curtime()
+    -- The simulation steps at SIM_RATE, not every server tick: viewers interpolate the motion anyway, and each
+    -- step covers the whole time since the last one, so speeds and timings are unchanged.
+    if now - SV.last < 1 / CFG.SIM_RATE - 0.001 then return end
+    local dt = math.min(now - SV.last, 0.05)
+    SV.last = now
+    if dt <= 0 then return end
+    -- The driver is whoever is actually in this seat right now; anything else is cleared.
+    if SV.driver and (not SV.driver:isValid() or SV.driver:getVehicle() ~= seat) then setDriver(nil) end
+    if SV.gunner and (not SV.gunner:isValid() or SV.gunner:getVehicle() ~= saddle) then setGunner(nil) end
+    -- Powered means ridden or standing guard; the power sequence runs whenever that changes.
+    -- A leader who leaves the server ends the escort.
+    if SV.follow and not isValid(SV.follow) then SV.follow = nil end
+    local wanted = SV.driver ~= nil or SV.sentry or SV.follow ~= nil or SV.garage ~= nil
+    local live = wanted and (not CFG.COAL or SV.coal > 0)
+    if live ~= SV.live then
+        SV.live, SV.powerT = live, now
+        if live then SV.hatch = false end
+        if wanted and not live then
+            setAttack(false, now)
+            print("Steam Spider: out of coal. Open the firebox at the back (E) and feed it lumps from the garage bunker.")
+        end
+    end
+    coalTick(now, dt, live)
+    if not live and SV.idle then return end
+    local since = now - SV.powerT
+    local booting = live and since < CFG.POWER_UP
+
+    local ix, iy, sprint, crouch = 0, 0, false, false
+    if SV.garage and not SV.driver then
+        if not booting and live then ix, sprint = garageStep(now) end
+    elseif SV.sentry and not SV.driver then
+        -- Escorting in sentinel mode, its guard post walks with the leader.
+        if SV.follow then
+            SV.post = followGoal()
+            SV.postFwd = SV.follow:getForward()
+        end
+        if not booting and live then
+            ix, sprint, iy = sentry(now)
+            iy = iy or 0
+        end
+    elseif SV.follow and not SV.driver then
+        if not booting and live then ix, sprint = followStep(now) end
+    elseif SV.driver then
+        ix, iy = key(IN_KEY.FORWARD, IN_KEY.BACK), key(IN_KEY.MOVERIGHT, IN_KEY.MOVELEFT)
+        sprint, crouch = SV.driver:keyDown(IN_KEY.SPEED), SV.driver:keyDown(IN_KEY.DUCK)
+        if now - SV.aimT > 0.4 then SV.aim = SV.fwd end
+    end
+    -- It plants itself for the slam wind-up and for the arming sequence.
+    if SV.slamAt or SV.cannonAt or SV.pounceAt then ix, iy, sprint = 0, 0, false end
+    if (SV.attack and now < SV.armT) or booting or not live then ix, iy, sprint, crouch = 0, 0, false, false end
+    SV.sprint, SV.crouch = sprint and (ix ~= 0 or iy ~= 0), crouch
+    local ride = crouch and CFG.CROUCH or (SV.attack and CFG.ATTACK_RIDE) or CFG.RIDE
+    -- Powering down it holds a beat while pressure bleeds off, then sinks slowly onto its folded legs;
+    -- powering up it holds until the boiler catches, then heaves itself up.
+    -- A smooth hydraulic glide: it holds while pressure builds or bleeds, then eases the whole way.
+    local rate = 6
+    if not live then
+        ride, rate = CFG.REST, since < CFG.DROP and 0 or 1.4
+    elseif booting then
+        rate = since < CFG.POWER_LIFT and 0 or 2.2
+    end
+    if SV.pounceAt then ride, rate = CFG.CROUCH * 0.7, 16 end
+    SV.height = SV.height + (ride - SV.height) * math.min(dt * rate, 1)
+
+    local wasAir = SV.air
+    if SV.air then airborne(now, dt) else ground(now, dt, ix, iy, sprint, crouch) end
+
+    local trigger = false
+    if SV.driver then trigger = SV.driver:keyDown(IN_KEY.ATTACK) else trigger = SV.sentry and SV.aiJet end
+    local jetting = SV.attack and now >= SV.armT and not SV.air and not SV.slamAt and trigger
+    if jetting and not SV.jet then SV.jetStart = now end
+    SV.jet = jetting
+    -- It only scalds once the charge-up the clients show has finished.
+    if SV.jet and now >= SV.jetT and now - SV.jetStart >= CFG.JET_CHARGE then
+        SV.jetT = now + 0.1
+        jet(now)
+    end
+    if SV.slamAt then
+        if SV.air then
+            SV.slamAt = nil
+        elseif now >= SV.slamAt then
+            SV.slamAt = nil
+            slam(now)
+        end
+    end
+    if SV.pounceAt and now >= SV.pounceAt then launchPounce(now) end
+    if SV.cannonAt and now >= SV.cannonAt then
+        SV.cannonAt = nil
+        if SV.attack and live then fireCannon(now) end
+    end
+    if SV.shell and now >= SV.shell.at then
+        local shell = SV.shell
+        SV.shell = nil
+        detonate(shell, now)
+    end
+    if wasAir and not SV.air and SV.pounceT then
+        if now - SV.pounceT < 3 then bite(now) end
+        SV.pounceT = nil
+    end
+    updateLock(now)
+    -- The carrier and seats are only moved when the pose actually changed.
+    if SV.pos:getDistanceSqr(SV.shownPos) > 0.0001 or SV.fwd:dot(SV.shownFwd) < 0.9999999 or SV.up:dot(SV.shownUp) < 0.9999999 then
+        SV.shownPos, SV.shownFwd, SV.shownUp = SV.pos, SV.fwd, SV.up
+        carrier:setPos(SV.pos)
+        carrier:setAngles(SV.fwd:getAngleEx(SV.up))
+        syncSeat()
+    end
+
+    if not live and not SV.air and SV.vel:getLengthSqr() < 9 then
+        SV.idleT = SV.idleT + dt
+        if SV.idleT > 1.5 and math.abs(SV.height - CFG.REST) < 0.3 then SV.idle = true end
+    else
+        SV.idleT = 0
+    end
+    local f = flags()
+    if f ~= SV.flags then
+        SV.flags = f
+        sendState()
+    end
+end)
+
+hook.add("PlayerEnteredVehicle", "sspider_enter", function(ply, vehicle)
+    if vehicle == seat then setDriver(ply) elseif vehicle == saddle then setGunner(ply) end
+end)
+
+hook.add("PlayerLeaveVehicle", "sspider_leave", function(ply, vehicle)
+    if vehicle == seat and ply == SV.driver then setDriver(nil) end
+    if vehicle == saddle and ply == SV.gunner then setGunner(nil) end
+end)
+
+hook.add("PlayerDisconnected", "sspider_driver_gone", function(ply)
+    if ply == SV.driver then setDriver(nil) end
+    if ply == SV.gunner then setGunner(nil) end
+end)
+
+hook.add("KeyPress", "sspider_keys", function(ply, button)
+    if ply ~= SV.driver then return end
+    local now = timer.curtime()
+    local armed = SV.attack and now >= SV.armT
+    if (SV.attack and not armed) or now - SV.powerT < CFG.POWER_UP or not SV.live then return end
+    if button == IN_KEY.JUMP and not SV.air and not SV.slamAt and not SV.pounceAt then
+        if armed and isValid(SV.lock) then
+            -- Locked on: coil and pounce at the target, biting what it lands on.
+            startPounce(now, SV.lock)
+            return
+        elseif armed then
+            -- No lock: a long, low lunge along the aim, without the bite.
+            SV.vel = SV.vel + SV.up * (CFG.LEAP * 0.75) + flatten(SV.aim, SV.up, SV.fwd) * 760
+        else
+            SV.vel = SV.vel + SV.up * CFG.LEAP
+        end
+        SV.air, SV.airT = true, now
+        sendFX(FX_KIND.LEAP)
+    elseif button == IN_KEY.RELOAD then
+        SV.lamps = not SV.lamps
+    elseif button == IN_KEY.ATTACK and not SV.attack and now >= SV.whistleT then
+        SV.whistleT = now + CFG.WHISTLE_COOLDOWN
+        sendFX(FX_KIND.WHISTLE)
+    elseif button == IN_KEY.ATTACK2 and armed and not SV.air and not SV.slamAt and now >= SV.slamReady then
+        SV.slamAt, SV.slamReady = now + CFG.SLAM_WIND + CFG.SLAM_STRIKE, now + CFG.SLAM_COOLDOWN
+        sendFX(FX_KIND.WINDUP)
+    end
+end)
+
+net.receive("sspider_mode", function(_, ply)
+    local now = timer.curtime()
+    if ply ~= SV.driver or now < SV.modeT or now - SV.powerT < CFG.POWER_UP or not SV.live then return end
+    SV.modeT = now + 0.4
+    setAttack(not SV.attack, now)
+end)
+
+-- On release the rider's client sends the point under the centre of their screen. The server accepts it if it
+-- is a real point within range ahead of the machine, locks it, and fires at it however the camera moves.
+net.receive("sspider_fire", function(len, ply)
+    local now = timer.curtime()
+    if (ply ~= SV.driver and ply ~= SV.gunner) or now < SV.fireT or len > 256 then return end
+    SV.fireT = now + 0.25
+    if not SV.attack or now < SV.armT or SV.air or SV.slamAt or SV.cannonAt or now < SV.cannonReady then return end
+    local target = net.readVector()
+    if not (finite(target.x) and finite(target.y) and finite(target.z)) then return end
+    local up, fwd = SV.up, SV.fwd
+    local pv = CFG.CANNON_PIVOT
+    local pivot = SV.pos + fwd * pv.x + up:cross(fwd) * pv.y + up * pv.z
+    local to = target - pivot
+    local dist = to:getLength()
+    if dist < 20 or dist > 9000 or to:dot(fwd) <= 0 then return end
+    SV.cannonTarget = target
+    SV.cannonAt, SV.cannonReady = now + CFG.CANNON_CHARGE, now + CFG.CANNON_CHARGE + CFG.CANNON_COOLDOWN
+    sendFX(FX_KIND.CHARGE, to / dist)
+end)
+
+net.receive("sspider_aim", function(len, ply)
+    if ply ~= SV.driver or len ~= 96 then return end
+    local x, y, z = net.readFloat(), net.readFloat(), net.readFloat()
+    if not (finite(x) and finite(y) and finite(z)) then return end
+    local lenSqr = x * x + y * y + z * z
+    if lenSqr < 0.5 or lenSqr > 1.5 then return end
+    SV.aim, SV.aimT = Vector(x, y, z) / math.sqrt(lenSqr), timer.curtime()
+end)
+
+net.receive("sspider_hello", function(_, ply)
+    local now = timer.curtime()
+    if (SV.hello[ply] or 0) > now then return end
+    SV.hello[ply] = now + 1
+    sendState(ply)
+    sendCoal(ply)
+end)
+
+hook.add("PlayerDisconnected", "sspider_forget", function(ply) SV.hello[ply] = nil end)

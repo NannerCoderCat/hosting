@@ -1,0 +1,23 @@
+--@name Steam Spider
+--@author Tyler and Claude
+--@shared
+--@include ai/steam_spider/client.txt
+--@include ai/steam_spider/server.txt
+--@permissions prop.create entities.setPos entities.setAngles entities.setParent entities.setRenderProperty vehicle.thirdPerson hologram.create hologram.setRenderProperty mesh material.create material.load render.offscreen render.calcview render.hud input particle.create light.create sound.create entities.emitSound trace.decal bass.loadURL entities.remove
+
+-- AI generated script (Claude). A rideable six-legged steam walker that grips floors, walls and ceilings.
+-- Sit in the cab to drive: W/A/S/D move relative to the camera, mouse looks, Shift sprints, Space leaps,
+-- Ctrl crouches, R toggles the headlamps, Mouse1 blows the whistle, the wheel zooms, E gets out.
+-- F switches attack mode: red lights, a low predatory stance, a scalding steam jet (hold Mouse1), a ground
+-- slam (Mouse2), a pounce that bites on landing (Space) and a belly cannon (middle mouse). It locks onto whoever you aim at, and its
+-- attacks damage through staff.applyDamage when the owner is staff, else Entity:applyDamage. A second rider can
+-- sit on the boiler saddle and, in attack mode, fire the belly cannon from their own view.
+-- The owner says !garage to send it home to their Spider Garage chip (ai/spider_garage.txt).
+-- The owner says !sentinel in chat to leave it on guard: it powers up alone, sweeps its lamps, and attacks NPCs.
+-- Settings, including the master VOLUME, are in ai/steam_spider/shared.txt.
+
+if SERVER then
+    require("ai/steam_spider/server.txt")
+else
+    require("ai/steam_spider/client.txt")
+end

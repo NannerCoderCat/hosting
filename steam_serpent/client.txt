@@ -1,0 +1,1133 @@
+--@name Steam Serpent Client
+--@author Tyler and Claude
+--@client
+--@include ai/steam_serpent/shared.txt
+--@include ai/steam_serpent/model.txt
+
+-- AI generated script (Claude). Client part of ai/steam_serpent.txt; spawn that file, not this one.
+
+local S = require("ai/steam_serpent/shared.txt")
+local VOLUME, CFG, SURF, groundFilter, solidHit, FLAG = S.VOLUME, S.CFG, S.SURF, S.groundFilter, S.solidHit, S.FLAG
+local FX_KIND = S.FX_KIND
+
+local Model = require("ai/steam_serpent/model.txt")
+local MESH_ANG = Angle(0, -90, 0)
+local CUBE = "models/holograms/cube.mdl"
+local NEED = { "hologram.create", "mesh", "material.create", "render.offscreen" }
+local SEG, COUNT = Model.SEG_LEN, Model.SEG_COUNT
+local LENGTH = Model.HEAD_BACK + SEG * COUNT
+local SND = {
+    engine = "ambient/levels/labs/machine_moving_loop4.wav", slither = "ambient/gas/steam_loop1.wav",
+    vent = { "ambient/machines/steam_release_2.wav", "ambient/machines/steam_release_1.wav" },
+    snap = { "physics/metal/metal_solid_impact_hard1.wav", "physics/metal/metal_box_impact_hard2.wav" },
+    bite = { "npc/antlion_guard/shove1.wav", "physics/metal/metal_barrel_impact_hard7.wav" },
+    whip = { "weapons/iceaxe/iceaxe_swing1.wav", "npc/zombie/claw_miss1.wav" },
+    crack = { "physics/concrete/boulder_impact_hard4.wav", "physics/concrete/boulder_impact_hard1.wav" },
+    rattle = { "physics/metal/metal_chainlink_impact_soft2.wav", "physics/metal/chain_impact_soft1.wav" },
+    alarm = { "ambient/alarms/klaxon1.wav", "ambient/alarms/apc_alarm_pass1.wav" },
+    growl = { "npc/antlion_guard/angry1.wav", "ambient/machines/thumper_startup1.wav" },
+    hit = { "physics/flesh/flesh_impact_hard2.wav", "physics/body/body_medium_impact_hard3.wav" },
+    click = { "buttons/lightswitch2.wav", "buttons/button1.wav" },
+}
+local HUD = {
+    plate = Color(22, 18, 14, 225), brass = Color(196, 152, 70), cream = Color(238, 226, 198), ember = Color(255, 150, 50),
+    big = render.createFont("Georgia", 30, 700, true), small = render.createFont("Georgia", 18, 500, true),
+    tag = render.createFont("Georgia", 13, 800, true), odo = render.createFont("Courier New", 20, 800, true),
+    brassHi = Color(236, 200, 116), brassLo = Color(128, 92, 38), brassDeep = Color(66, 44, 18),
+    iron = Color(30, 26, 22), face = Color(234, 222, 192), ink = Color(42, 30, 20), glass = Color(54, 40, 30),
+    amber = Color(255, 176, 64), green = Color(130, 225, 110), redZone = Color(170, 36, 26),
+    shine = Color(255, 240, 200, 70), rage = Color(255, 52, 36), ragePlate = Color(46, 8, 6, 230),
+    soot = Color(62, 56, 54), steam = Color(226, 222, 214), dust = Color(120, 104, 86), lampCol = Color(255, 232, 170),
+    housing = { { 0, 0, 104 }, { 0, 0, 64 }, { 0, 0, 64 }, { 0, 0, 58 }, { 0, 0, 58 } },
+    keys = { "W A S D   Slither, relative to the camera", "Shift   Sprint", "Ctrl   Keep the head low", "Space   Spring forward",
+        "R   Lamp", "Mouse 1   Hiss", "F   Attack mode", "Wheel   Zoom", "E   Get out" },
+    attackKeys = { "Mouse 1   Scalding spit (hold)", "Mouse 2   Lunging bite", "Space   Tail whip",
+        "Middle mouse   Coil and crush the locked target", "Aim at something living to lock on", "F   Stand down" },
+}
+
+local ST = { air = false, lamps = false, sprint = false, low = false, manned = false, attack = false, jet = false, coil = false }
+-- Attack and effect timing on this client.
+local AT = {
+    modeT = -100, seen = false, flare = 0, shake = 0, biteT = -100, biteHitT = -100, biteAt = nil, biteReady = 0,
+    whipT = -100, whipDir = 1, whipReady = 0, coilEnt = nil, coilT = -100, coilW = 0, coilAt = Vector(), coilReady = 0,
+    jetT = 0, nextJet = 0, nextBeat = 0, nextGrowl = 0, cardT = -100, jawKick = 0, strikeW = 0, strikeDone = -100, nextValve = 0, tongueT = -100, nextTongue = 0, tongueOut = 0,
+}
+local PW = { t = -100, seen = false, eng = 0, eyes = nil, fired = {} }
+local CL = {
+    ready = false, thread = nil, hudOn = false, riding = false, mountT = -100, holo = {}, segs = {}, segGlow = {}, weaveA = 0, weaveSlope = 0, kits = {}, tan = {},
+    vel = Vector(), speed = 0, lastPos = chip():getPos(), lastFwd = chip():getForward(), dist = 0,
+    lift = 0, liftWant = 0, trail = {}, cen = {}, ups = {}, animT = 0, gov = 0, dirty = true,
+    nextAim = 0, nextHello = 0, nextSound = 0, nextSteam = 0, fovKick = 0, lock = nil, red = false,
+}
+-- The strike coil: before a bite the body gathers into a flat spiral behind the head, the way a snake coils to
+-- strike. Points every 10 units along it as { forward, left } from the head's ground point: a short straight
+-- run back from the neck, then outward turns spaced wider than the body is thick.
+local SPIRAL = {}
+do
+    local LEAD, R0, GROW = 70, 60, 64
+    for d = 0, LEAD, 10 do SPIRAL[#SPIRAL + 1] = { -d, 0 } end
+    local phi, arc, nextAt = 0, 0, 10
+    local lx, ly = -LEAD, 0
+    while #SPIRAL < 125 do
+        phi = phi + 0.02
+        local r = R0 + GROW * phi / (math.pi * 2)
+        local a = -math.pi / 2 - phi
+        local x, y = -LEAD + math.cos(a) * r, R0 + math.sin(a) * r
+        arc = arc + math.sqrt((x - lx) ^ 2 + (y - ly) ^ 2)
+        lx, ly = x, y
+        if arc >= nextAt then
+            SPIRAL[#SPIRAL + 1] = { x, y }
+            nextAt = nextAt + 10
+        end
+    end
+end
+local function spiralAt(s)
+    local f = math.clamp(s / 10, 0, #SPIRAL - 1.001)
+    local i = math.floor(f)
+    local a, b = SPIRAL[i + 1], SPIRAL[i + 2]
+    local t = f - i
+    return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+end
+
+local Cam = { up = Vector(0, 0, 1), fwd = Vector(1, 0, 0), pitch = 18, dist = 560, pivot = chip():getPos() }
+-- The head's pose as drawn: network updates replayed one update late, so motion between them is even.
+local P = { pos = chip():getPos(), F = chip():getForward(), R = chip():getRight(), U = chip():getUp(), buf = {}, gap = 0.015 }
+local FX = {}
+
+pcall(setupPermissionRequest, { "hologram.create", "mesh", "material.create", "material.load", "render.offscreen",
+    "render.calcview", "render.hud", "input", "particle.create", "light.create", "sound.create", "entities.emitSound", "find" },
+    "Draw the steam serpent, its steam and lamp, and give its rider the camera and gauges.", true)
+
+local function canBuild()
+    for _, p in ipairs(NEED) do
+        if not hasPermission(p) then return false end
+    end
+    return true
+end
+
+local function applyFlags(f)
+    local wasAttack, wasManned = ST.attack, ST.manned
+    ST.air, ST.lamps = bit.band(f, FLAG.AIR) ~= 0, bit.band(f, FLAG.LAMPS) ~= 0
+    ST.sprint, ST.low = bit.band(f, FLAG.SPRINT) ~= 0, bit.band(f, FLAG.LOW) ~= 0
+    ST.manned, ST.attack = bit.band(f, FLAG.MANNED) ~= 0, bit.band(f, FLAG.ATTACK) ~= 0
+    ST.jet, ST.coil = bit.band(f, FLAG.JET) ~= 0, bit.band(f, FLAG.COIL) ~= 0
+    local now = timer.curtime()
+    -- A late joiner sees the settled state rather than a replay of a transition.
+    if ST.attack ~= wasAttack or not AT.seen then
+        AT.modeT, AT.cardT, AT.seen = AT.seen and now or now - 10, now, true
+    end
+    if ST.manned ~= wasManned or not PW.seen then
+        PW.t, PW.fired, PW.seen = PW.seen and now or now - 10, {}, true
+    end
+    if not ST.coil then AT.coilEnt = nil end
+end
+
+---------------------------------------------------------------- effects
+
+local function newEmitter()
+    local ok, e = pcall(particle.create, chip():getPos(), false)
+    return ok and e or nil
+end
+
+local function setupFX()
+    if hasPermission("particle.create") then
+        if not FX.smoke and hasPermission("material.load", "particle/particle_smokegrenade") then
+            local ok, mat = pcall(material.load, "particle/particle_smokegrenade")
+            if ok and mat then FX.smoke, FX.emitter, FX.jetEmitter = mat, newEmitter(), newEmitter() end
+        end
+        if not FX.glow and hasPermission("material.load", "sprites/light_glow02_add") then
+            local ok, mat = pcall(material.load, "sprites/light_glow02_add")
+            if ok and mat then FX.glow, FX.embers = mat, newEmitter() end
+        end
+    end
+end
+
+-- Adds one particle if the emitter has room; a full emitter skips the puff instead of erroring.
+local function emit(e, mat, pos, size, endSize, alpha, life)
+    if not e or not e:isValid() or e:getParticlesLeft() <= 0 then return nil end
+    local ok, p = pcall(e.add, e, mat, pos, size, endSize, 0, 0, alpha, 0, life)
+    return ok and p or nil
+end
+
+local function puff(pos, vel, size, life, alpha, emitter)
+    local p = emit(emitter or FX.emitter, FX.smoke, pos, size, size * 4, alpha, life)
+    if not p then return end
+    p:setVelocity(vel)
+    p:setAirResistance(40)
+    p:setGravity(Vector(0, 0, 30))
+    p:setRoll(math.rand(0, 6))
+    p:setColor(ST.attack and HUD.soot or HUD.steam)
+    p:setLighting(false)
+end
+
+local function ember(at, vel)
+    local p = emit(FX.embers, FX.glow, at, math.rand(3, 5), 0, 255, math.rand(0.6, 1.3))
+    if not p then return end
+    p:setVelocity(vel)
+    p:setGravity(Vector(0, 0, -200))
+    p:setAirResistance(30)
+    p:setColor(Color(255, math.random(60, 150), 20))
+    p:setLighting(false)
+end
+
+local function spare() return cpuTotalAverage() < cpuMax() * 0.6 end
+
+local function pick(list)
+    for _, path in ipairs(list) do
+        if sound.exists(path) then return path end
+    end
+end
+
+local function one(list, level, pitch, volume)
+    local path = pick(list)
+    if path then pcall(chip().emitSound, chip(), path, level, pitch, volume * VOLUME) end
+end
+
+local function loop(key, path, volume, pitch)
+    local s = FX[key]
+    if s == nil then
+        FX[key] = false
+        if hasPermission("sound.create") and sound.exists(path) and sound.canCreate() then
+            local ok, snd = pcall(sound.create, chip(), path)
+            if ok and snd then
+                snd:setVolume(0)
+                snd:play()
+                FX[key] = snd
+            end
+        end
+        return
+    end
+    if s then
+        s:setVolume(volume * VOLUME, 0.2)
+        s:setPitch(pitch, 0.2)
+    end
+end
+
+local function W(v) return P.pos + P.F * v.x - P.R * v.y + P.U * v.z end
+
+-- A ring of dust rolling outward along the surface.
+local function dustRing(at, up, speed)
+    local side = up:cross(P.F):getNormalized()
+    for k = 1, 16 do
+        local a = k / 16 * math.pi * 2
+        local dir = P.F * math.cos(a) + side * math.sin(a)
+        puff(at + up * 8 + dir * 20, dir * math.rand(speed * 0.7, speed) + up * 30, 12, 1.1, 160)
+    end
+end
+
+local function burst(kind, at)
+    if not CL.ready then return end
+    local now, up = timer.curtime(), P.U
+    if kind == FX_KIND.HISS then
+        one(SND.vent, 85, 130, 0.7)
+        one(SND.rattle, 80, 110, 0.7)
+        AT.jawKick, AT.rattleT = 26, now + 1
+        for _ = 1, 10 do puff(W(Model.mouth), P.F * math.rand(120, 260) + up * math.rand(-20, 60), 5, 0.8, 140) end
+    elseif kind == FX_KIND.SPRING then
+        one(SND.vent, 85, 110, 0.7)
+        for _, top in ipairs(Model.stackTops) do
+            for _ = 1, 5 do puff(W(top), up * math.rand(140, 240) - P.F * 60, 7, 1.1, 140) end
+        end
+    elseif kind == FX_KIND.WIND then
+        AT.biteT, AT.biteAt, AT.biteReady = now, nil, now + CFG.BITE_COOLDOWN
+        one(SND.vent, 90, 80, 0.8)
+        one(SND.rattle, 85, 130, 0.8)
+    elseif kind == FX_KIND.BITE then
+        AT.biteHitT, AT.biteAt, AT.shake = now, at, 0.9
+        one(SND.bite, 100, 80, 1)
+        one(SND.snap, 95, 60, 0.9)
+        for _ = 1, 10 do puff(at, Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(0, 1)) * 220, 7, 0.8, 160) end
+        for _ = 1, 10 do ember(at, Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(0.2, 1)) * 260) end
+    elseif kind == FX_KIND.WHIP then
+        AT.whipT, AT.whipReady = now, now + CFG.WHIP_COOLDOWN
+        one(SND.whip, 95, 70, 1)
+        timer.simple(CFG.WHIP_HIT, function()
+            one(SND.crack, 100, 90, 0.9)
+            AT.shake = math.max(AT.shake, 0.5)
+            local c = CL.cen[COUNT - 3]
+            if c then dustRing(c, P.U, 520) end
+        end)
+    elseif kind == FX_KIND.HIT then
+        AT.shake = math.max(AT.shake, 0.2)
+        local path = pick(SND.hit)
+        if path and at then pcall(sound.emitSound, path, at, 80, math.random(85, 105), 0.8 * VOLUME) end
+        if at then
+            for _ = 1, 4 do ember(at, Vector(math.rand(-160, 160), math.rand(-160, 160), math.rand(40, 200))) end
+        end
+    elseif kind == FX_KIND.CRUSH then
+        AT.shake = 1
+        one(SND.crack, 100, 70, 1)
+        one(SND.snap, 95, 50, 0.9)
+        if at then
+            dustRing(at, Vector(0, 0, 1), 420)
+            for _ = 1, 12 do ember(at + Vector(0, 0, 40), Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(0.2, 1)) * 300) end
+        end
+    end
+end
+
+-- Scalding spit: a white column of steam down the rider's aim with a glowing core.
+local function jetFX(now)
+    if not ST.jet or not FX.jetEmitter or now < AT.nextJet then return end
+    AT.nextJet = now + 0.03
+    local from = W(Model.mouth)
+    local dir = (CL.riding and CL.viewAim) or P.F
+    FX.jetEmitter:setPos(from)
+    for _ = 1, 3 do
+        local p = emit(FX.jetEmitter, FX.smoke, from, 6, 90, 200, 0.5)
+        if p then
+            p:setVelocity(dir * math.rand(1000, 1350) + Vector(math.rand(-70, 70), math.rand(-70, 70), math.rand(-40, 40)) + CL.vel)
+            p:setAirResistance(150)
+            p:setColor(HUD.steam)
+            p:setRoll(math.rand(0, 6))
+            p:setLighting(false)
+        end
+    end
+    local p = emit(FX.embers, FX.glow, from, 10, 2, 220, 0.2)
+    if p then
+        p:setVelocity(dir * 1500 + CL.vel)
+        p:setColor(Color(255, 180, 110))
+        p:setLighting(false)
+    end
+end
+
+---------------------------------------------------------------- body
+
+local function place(h, pos, tangent, up)
+    local left = up:cross(tangent)
+    if left:getLengthSqr() < 0.0001 then return end
+    left = left:getNormalized()
+    h:setPos(pos)
+    -- A baked mesh draws yawed a quarter turn, so the hologram faces the body's right.
+    local right = left * -1
+    h:setAngles(right:getAngleEx(tangent:cross(left)))
+end
+
+local function smooth(x)
+    x = math.clamp(x, 0, 1)
+    return x * x * (3 - 2 * x)
+end
+
+-- The head's ground point (its pose less the rear), added to the trail every 10 units travelled.
+local function trailStep(base, up)
+    local tr = CL.trail
+    local last = tr[1]
+    local d = last and base:getDistance(last.pos) or 0
+    -- At the start, and after a teleport (a respawn, a fall recovery), the body is laid out straight behind
+    -- the head; a short trail would leave most of it to be guessed.
+    if not last or d > 400 then
+        tr = {}
+        for i = 0, 100 do tr[i + 1] = { pos = base - P.F * (i * 10), up = up } end
+        CL.trail = tr
+        return
+    end
+    if d < 10 then return end
+    table.insert(tr, 1, { pos = base, up = up })
+    if #tr > 110 then tr[#tr] = nil end
+end
+
+-- Places every segment along the trail the head has drawn. Each sits at a fixed distance back along it and
+-- takes the surface normal recorded there, so the body flows over walls and ledges wherever the head went.
+-- On top of that: the neck rises to the reared head, a slither wave travels down the body, the tail can
+-- whip, and during a coil the body leaves the trail to wrap its prey.
+local function poseBody(now, base)
+    local tr, cen, ups = CL.trail, CL.cen, CL.ups
+    local prev, prevUp, acc, idx = base, P.U, 0, 1
+    local back = -P.F
+    for k = 1, COUNT + 1 do
+        local s = Model.HEAD_BACK + (k - 0.5) * SEG
+        while idx <= #tr do
+            local d = prev:getDistance(tr[idx].pos)
+            if acc + d >= s then break end
+            if d > 0.01 then back = (tr[idx].pos - prev) / d end
+            acc, prev, prevUp, idx = acc + d, tr[idx].pos, tr[idx].up, idx + 1
+        end
+        if idx <= #tr then
+            local nxt = tr[idx]
+            local d = math.max(prev:getDistance(nxt.pos), 0.01)
+            local f = (s - acc) / d
+            cen[k] = prev + (nxt.pos - prev) * f
+            ups[k] = (prevUp + (nxt.up - prevUp) * f):getNormalized()
+        else
+            -- Past the end of the trail (it has not travelled its own length yet): straight on behind.
+            cen[k], ups[k] = prev + back * (s - acc), prevUp
+        end
+    end
+
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    local whip = now - AT.whipT
+    local coil = AT.coilW
+    local strike = AT.strikeW
+    local left = P.U:cross(P.F)
+    local squeeze = smooth((now - AT.coilT) / CFG.COIL_TIME)
+    local rc = 80 - 22 * squeeze
+    -- Like the strain relief on a cable, the neck leaves the back of the head straight (dropping away when
+    -- the head is reared) and bends into the body's path over the next few segments.
+    local neckFrom = (CL.headPos or P.pos) - (CL.headF or P.F) * (Model.HEAD_BACK - 2)
+    local neckDir = (P.F * -1 - P.U * (CL.lift / 200)):getNormalized()
+    for k = 1, COUNT + 1 do
+        local s = Model.HEAD_BACK + (k - 0.5) * SEG
+        local c, up = cen[k], ups[k]
+        local ahead = cen[k - 1] or base
+        local along = ahead - (cen[k + 1] or (c * 2 - ahead))
+        local side = up:cross(along)
+        if side:getLengthSqr() > 0.0001 then
+            side = side:getNormalized()
+            -- The wave stays put on the ground as the body passes through it, like a real snake's track.
+            -- At rest the body breathes: a slow ripple runs down it toward the tail.
+            local wave = math.sin(now * 0.9 - s / 90) * 4 * smooth((s - 200) / 200) * (1 - frac)
+            if k > COUNT - 3 and now < (AT.rattleT or 0) then wave = wave + math.sin(now * 55) * 4 end
+            if whip >= 0 and whip < CFG.WHIP_TIME and s > 420 then
+                local f = ((s - 420) / (LENGTH - 420)) ^ 1.5
+                wave = wave + math.sin(whip / CFG.WHIP_TIME * math.pi) * 280 * f * AT.whipDir
+            end
+            c = c + side * wave
+        end
+        -- The neck climbs to the reared head; thinner segments sit lower so their bellies stay down.
+        local size = Model.SIZES[Model.segSize(math.min(k, COUNT))]
+        c = c + up * (CL.lift * smooth(1 - s / 280) ^ 1.6 - (Model.SIZES[1] - size) * Model.FLAT)
+        if strike > 0.001 then
+            local x, y = spiralAt(s)
+            local spot = base + P.F * x + left * y + up * (CL.lift * smooth(1 - s / 280) ^ 1.6 - (Model.SIZES[1] - size) * Model.FLAT)
+            c = c + (spot - c) * smooth(strike)
+        end
+        local w = smooth((s - Model.HEAD_BACK) / 210)
+        if w < 1 then
+            local straight = neckFrom + neckDir * (s - Model.HEAD_BACK)
+            c = straight + (c - straight) * w
+        end
+        if coil > 0.001 and s > 150 then
+            local w = coil * smooth((s - 150) / 120)
+            local a = (s - 150) / rc + now * 0.5
+            local hel = AT.coilAt + Vector(math.cos(a) * rc, math.sin(a) * rc, 6 + (s - 150) * 0.11)
+            c = c + (hel - c) * w
+            ups[k] = (up + (Vector(math.cos(a), math.sin(a), 0.25) - up) * w):getNormalized()
+        end
+        cen[k] = c
+    end
+
+    -- The body is a chain: no segment may sit further from the one ahead than its own length, so a rearing
+    -- neck or a bend in the wave pulls the body after it instead of opening gaps.
+    -- It hangs from the back of the head as drawn, so a lunging bite drags the body out after it.
+    local neck = (CL.headPos or P.pos) - (CL.headF or P.F) * (Model.HEAD_BACK - 2)
+    local lead, reach = neck, SEG * 0.5 + 2
+    for k = 1, COUNT + 1 do
+        local d = cen[k] - lead
+        local len = d:getLength()
+        if len > reach then cen[k] = lead + d * (reach / len) end
+        lead, reach = cen[k], SEG
+    end
+
+    for k = 1, COUNT + 1 do
+        local h = CL.segs[k]
+        if h then
+            local ahead, behind = cen[k - 1] or neck, cen[k + 1] or (cen[k] * 2 - cen[k - 1])
+            local t = ahead - behind
+            if t:getLengthSqr() > 0.0001 then
+                t = t:getNormalized()
+                CL.tan[k] = t
+                place(h, cen[k], t, ups[k])
+            end
+        end
+    end
+end
+
+-- A hinged part's angle on the head: the hinge's turn, then the baked-mesh yaw. localToWorld returns
+-- the position first, so the angle is its second value.
+local function hinged(turn)
+    local _, ang = localToWorld(Vector(), MESH_ANG, Vector(), turn)
+    return ang
+end
+
+-- The head: lunges for a bite, dips its nose when reared, works its jaw and flares its hood.
+local function poseHead(now, dt)
+    local H = CL.holo
+    local pos, F, U = P.pos, P.F, P.U
+    local pitch = CL.lift * 0.0011
+    local st = now - AT.biteT
+    if st >= 0 and st < CFG.BITE_WIND then
+        local q = smooth(st / CFG.BITE_WIND)
+        pos, pitch = pos - F * (60 * q) + U * (24 * q), pitch - 0.3 * q
+    elseif st >= CFG.BITE_WIND and st < CFG.BITE_WIND + 0.6 then
+        local out = st - CFG.BITE_WIND
+        local reach = out < 0.1 and out / 0.1 or math.max(1 - (out - 0.22) / 0.38, 0)
+        reach = math.min(reach, 1)
+        local to = AT.biteAt and (AT.biteAt - pos) or F * CFG.BITE_REACH
+        pos, pitch = pos + to * (reach * 0.85), pitch + 0.25 * reach
+    end
+    local F2 = (F - U * pitch):getNormalized()
+    local U2 = (U + F * pitch):getNormalized()
+    local sway = math.atan(CL.weaveSlope) * 0.5
+    F2 = (F2 * math.cos(sway) + U2:cross(F2) * math.sin(sway)):getNormalized()
+    CL.headPos, CL.headF = pos, F2
+    H.root:setPos(pos)
+    H.root:setAngles(F2:getAngleEx(U2))
+
+    -- The tongue darts out, flutters and snaps back.
+    local tg = now - AT.tongueT
+    local out = (tg >= 0 and tg < 0.7) and math.min(tg / 0.1, 1, (0.7 - tg) / 0.12) or 0
+    if out > 0 or AT.tongueOut > 0 then
+        AT.tongueOut = out
+        H.tongue:setLocalPos(Model.tongue + Vector(out * 38, 0, math.sin(now * 40) * 1.5 * out))
+    end
+
+    AT.jawKick = AT.jawKick * math.exp(-4 * dt)
+    local open = 3 + AT.jawKick
+    if ST.attack then open = open + 11 + math.sin(now * 1.6) * 3 end
+    if ST.jet then open = 38 end
+    if st >= 0 and st < CFG.BITE_WIND then open = 20 + 34 * (st / CFG.BITE_WIND) end
+    if st >= CFG.BITE_WIND + 0.1 and st < CFG.BITE_WIND + 0.5 then open = 0 end
+    H.jaw:setLocalAngles(hinged(Angle(open, 0, 0)))
+
+    local target = (ST.attack and 1 or 0)
+    if AT.flare ~= target then
+        AT.flare = AT.flare + math.clamp(target - AT.flare, -dt * 1.6, dt * 1.6)
+        -- Folded, the hood lies back along the neck; flared, it stands out to the sides.
+        local tuck = 62 * (1 - smooth(AT.flare))
+        H.hoodL:setLocalAngles(hinged(Angle(0, tuck, 0)))
+        H.hoodR:setLocalAngles(hinged(Angle(0, -tuck, 0)))
+    end
+    local red = ST.attack
+    if red ~= CL.red then
+        CL.red = red
+        H.glow:setMesh(Model.meshes[red and "glowRed" or "glow"])
+        for _, g in ipairs(CL.segGlow) do g.h:setMesh(Model.meshes[(red and "segGlowRed" or "segGlow") .. g.size]) end
+    end
+end
+
+---------------------------------------------------------------- build
+
+local function holo(meshName, mat, bound, parent, lp, la)
+    if not hologram.canSpawn() then error("hologram limit reached") end
+    local h = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
+    h:setMesh(Model.meshes[meshName])
+    h:setMeshMaterial(mat)
+    h:setRenderBounds(Vector(-bound), Vector(bound))
+    if parent then
+        h:setParent(parent)
+        h:setLocalPos(lp or Vector())
+        h:setLocalAngles(la or MESH_ANG)
+    end
+    return h
+end
+
+-- A head part and, when it has brass, its chrome child riding at the same place.
+local function headPart(name, bound, lp)
+    local H = CL.holo
+    local h = holo(name, Model.matLit, bound, H.root, lp)
+    if Model.meshes[name .. "Brass"] then
+        local c = holo(name .. "Brass", Model.matChrome, bound, h, Vector(), Angle())
+        H[name .. "Brass"] = c
+    end
+    H[name] = h
+    return h
+end
+
+local function buildAll()
+    Model.build()
+    local H = CL.holo
+    if not hologram.canSpawn() then error("hologram limit reached") end
+    H.root = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
+    H.root:setNoDraw(true)
+    headPart("head", 130)
+    headPart("cab", 80)
+    headPart("jaw", 110, Model.jawHinge)
+    headPart("hoodL", 130, Model.hoodHinge[1])
+    headPart("hoodR", 130, Model.hoodHinge[2])
+    H.glow = holo("glow", Model.matGlow, 100, H.root)
+    H.tongue = holo("tongue", Model.matLit, 130, H.root, Model.tongue)
+    coroutine.yield()
+    for k = 1, COUNT do
+        local size = Model.segSize(k)
+        CL.segs[k] = holo("seg" .. size, Model.matLit, 60)
+        -- Every other segment carries the furnace light in its vents.
+        if k % 2 == 1 then
+            CL.segGlow[#CL.segGlow + 1] = { h = holo("segGlow" .. size, Model.matGlow, 60, CL.segs[k], Vector(), Angle()), size = size }
+        end
+        if k % 4 == 2 then
+            holo("kit" .. size, Model.matLit, 60, CL.segs[k], Vector(), Angle())
+            CL.kits[#CL.kits + 1] = { k = k, size = size }
+        end
+        if k % 6 == 0 then coroutine.yield() end
+    end
+    CL.segs[COUNT + 1] = holo("tail", Model.matLit, 130)
+    setupFX()
+    AT.flare = -1
+    CL.ready = true
+end
+
+hook.add("renderoffscreen", "sserp_atlas", function() Model.paint() end)
+
+hook.add("think", "sserp_build", function()
+    if not CL.thread then
+        if not canBuild() or not isValid(chip()) then return end
+        CL.thread = coroutine.create(buildAll)
+    end
+    if timer.systime() < (Model.restUntil or 0) or cpuAverage() > cpuMax() * 0.3 then return end
+    local slice = math.min(cpuMax() * 0.12, cpuMax() * 0.55 - (cpuTotalAverage() - cpuAverage()))
+    if slice < cpuMax() * 0.03 then return end
+    Model.slice = slice
+    while cpuUsed() < slice do
+        if coroutine.status(CL.thread) == "dead" then
+            hook.remove("think", "sserp_build")
+            return
+        end
+        local ok, err = pcall(coroutine.resume, CL.thread)
+        if not ok then
+            hook.remove("think", "sserp_build")
+            if player() == owner() then
+                print("Steam Serpent build failed: " .. (type(err) == "table" and tostring(err.message) or tostring(err)))
+            end
+            return
+        end
+        if timer.systime() < (Model.restUntil or 0) then return end
+    end
+end)
+
+---------------------------------------------------------------- frame
+
+local function samplePose()
+    local t = timer.systime()
+    local pos, ang = chip():getPos(), chip():getAngles()
+    local buf = P.buf
+    local last = buf[#buf]
+    if not last or pos:getDistanceSqr(last.pos) > 0.000001 or ang ~= last.ang then
+        if last then
+            local since = t - last.t
+            if since < 0.1 then P.gap = P.gap + (since - P.gap) * 0.1 else last.t = t - P.gap end
+        end
+        buf[#buf + 1] = { t = t, pos = pos, ang = ang, F = ang:getForward(), U = ang:getUp() }
+        if #buf > 8 then table.remove(buf, 1) end
+    end
+    local at = t - P.gap * 1.5
+    local a, b = buf[1], buf[1]
+    for i = #buf, 1, -1 do
+        if buf[i].t <= at then
+            a, b = buf[i], buf[i + 1] or buf[i]
+            break
+        end
+    end
+    local f = b.t > a.t and math.clamp((at - a.t) / (b.t - a.t), 0, 1) or 0
+    local U = (a.U + (b.U - a.U) * f):getNormalized()
+    local F = a.F + (b.F - a.F) * f
+    F = (F - U * F:dot(U)):getNormalized()
+    P.pos, P.F, P.U, P.R = a.pos + (b.pos - a.pos) * f, F, U, F:cross(U)
+end
+
+-- Boot when someone boards, shutdown when they leave: the eyes flicker, steam vents, the engine winds.
+local function powerFX(now)
+    local t = now - PW.t
+    local eyes
+    if ST.manned then
+        PW.eng = math.clamp((t - 0.5) / 1.2, 0, 1)
+        eyes = t >= 0.9 or (t >= 0.2 and math.random() < (t - 0.2) / 0.7)
+        if t >= 0.8 and not PW.fired.up and t < 1.8 then
+            PW.fired.up = true
+            one(SND.vent, 90, 90, 0.9)
+            for _, top in ipairs(Model.stackTops) do
+                for _ = 1, 6 do puff(W(top), P.U * math.rand(180, 280), 8, 1.3, 150) end
+            end
+        end
+    else
+        PW.eng = 1 - math.clamp(t / 1.6, 0, 1)
+        eyes = t < 0.8 or (t < 1.4 and math.random() < 1 - (t - 0.8) / 0.6)
+        if t >= 0.3 and not PW.fired.down and t < 1.3 then
+            PW.fired.down = true
+            one(SND.vent, 85, 62, 0.8)
+        end
+    end
+    if eyes ~= PW.eyes then
+        if PW.eyes ~= nil then one(SND.click, 75, eyes and 90 or 68, 0.7) end
+        PW.eyes = eyes
+        CL.holo.glow:setNoDraw(not eyes)
+        for _, g in ipairs(CL.segGlow) do g.h:setNoDraw(not eyes) end
+    end
+end
+
+local function ambientFX(now, base)
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    powerFX(now)
+    jetFX(now)
+    if now >= AT.nextTongue and PW.eng > 0.5 and not ST.jet and now - AT.biteT > 1.2 then
+        AT.tongueT, AT.nextTongue = now, now + math.rand(2.5, 6)
+    end
+    if now >= CL.nextSound then
+        CL.nextSound = now + 0.1
+        loop("engine", SND.engine, (ST.manned and (ST.attack and 0.4 or 0.2) + frac * 0.4 or 0.1) * PW.eng, (ST.attack and 60 or 74) + frac * 50)
+        -- The slither: a dry hiss that rises with ground speed and dies away at rest or in the air.
+        loop("slither", SND.slither, ST.air and 0 or math.clamp((CL.speed - 20) / 300, 0, 1) * 0.5, 70 + frac * 70)
+    end
+    -- The safety valves on the equipped segments lift now and then and blow off a jet of steam.
+    if FX.emitter and now >= AT.nextValve and spare() and PW.eng > 0.5 and #CL.kits > 0 then
+        AT.nextValve = now + math.rand(0.5, 1.4) / (ST.attack and 2 or 1)
+        local kit = CL.kits[math.random(#CL.kits)]
+        local c, t, u = CL.cen[kit.k], CL.tan[kit.k], CL.ups[kit.k]
+        local v = Model.kitValve[kit.size]
+        if c and t and u and v then
+            local at = c + t * v.x + u:cross(t) * v.y + u * v.z
+            for _ = 1, 3 do puff(at, u * math.rand(90, 160) - t * 30, 3, 0.8, 120) end
+        end
+    end
+    if FX.emitter and now >= CL.nextSteam and spare() and PW.eng > 0.05 then
+        CL.nextSteam = now + (CL.speed > 60 and 0.12 or 0.3)
+        FX.emitter:setPos(P.pos)
+        for _, top in ipairs(Model.stackTops) do
+            puff(W(top), P.U * (50 + frac * 110) - CL.vel * 0.25 + Vector(math.rand(-8, 8), math.rand(-8, 8), 0), 5 + frac * 4, 1.2, 80 + frac * 60)
+        end
+    end
+    if ST.attack and PW.eng > 0.5 then
+        if now >= AT.nextBeat then
+            AT.nextBeat = now + (isValid(CL.lock) and 0.5 or 0.9)
+            AT.rattleT = now + 0.25
+            one(SND.rattle, 70, isValid(CL.lock) and 130 or 100, 0.5)
+        end
+        if now >= AT.nextGrowl then
+            AT.nextGrowl = now + math.rand(5, 9)
+            one(SND.growl, 90, 70, 0.6)
+            AT.jawKick = 24
+        end
+    end
+    -- Coiled round prey, the grip is felt and heard: a grinding squeeze and a shake that builds.
+    if ST.coil and isValid(AT.coilEnt) then
+        AT.shake = math.max(AT.shake, 0.1 + 0.25 * smooth((now - AT.coilT) / CFG.COIL_TIME))
+    end
+    if (ST.lamps or ST.attack) and PW.eyes ~= false and hasPermission("light.create") then
+        if not FX.light then
+            local ok, l = pcall(light.create, P.pos, 600, 3, HUD.lampCol)
+            if ok and l then
+                FX.light = l
+                l:setDecay(0)
+            end
+        end
+        if FX.light then
+            FX.light:setColor(ST.attack and HUD.rage or HUD.lampCol)
+            FX.light:setBrightness(ST.attack and 1.6 + math.sin(now * 2.6) * 0.4 or 3)
+            FX.light:setNoModel(ST.attack)
+            FX.light:setPos(base + P.F * 240 + P.U * 10)
+            FX.light:setDieTime(0.5)
+            FX.light:draw()
+        end
+    end
+end
+
+-- The rider's client finds the living target nearest its aim and asks the server to lock it; the server checks.
+local function lockSearch(now)
+    if not CL.riding or not ST.attack then
+        CL.lockAsked = nil
+        return
+    end
+    if now < (CL.lockT or 0) or not CL.viewAim then return end
+    CL.lockT = now + 0.2
+    local me = player()
+    local function alive(e)
+        return e ~= me and ((e:isPlayer() and e:isAlive()) or e:isNPC() or e:isNextBot())
+    end
+    local ok, found = pcall(find.inCone, P.pos, CL.viewAim, 2500, 0.95, alive)
+    if not ok then return end
+    local best, bestDot = nil, 0
+    for _, e in ipairs(found) do
+        local d = (e:obbCenterW() - P.pos):getNormalized():dot(CL.viewAim)
+        if d > bestDot and not trace.line(P.pos, e:obbCenterW(), { chip(), me }, MASK.SOLID_BRUSHONLY).Hit then
+            best, bestDot = e, d
+        end
+    end
+    if best ~= CL.lockAsked then
+        CL.lockAsked = best
+        net.start("sserp_lockreq")
+        net.writeBool(best ~= nil)
+        if best then net.writeEntity(best) end
+        net.send()
+    end
+end
+
+hook.add("think", "sserp_frame", function()
+    local now = timer.curtime()
+    local riding = CL.hudOn and player():inVehicle()
+    if riding and not CL.riding then
+        CL.mountT = now
+        Cam.up, Cam.fwd, Cam.pitch, Cam.pivot = P.U, P.F, 18, P.pos
+        CL.camFilter = { chip(), player(), player():getVehicle() }
+    end
+    CL.riding = riding
+    if not CL.ready then
+        if now >= CL.nextHello and isValid(owner()) then
+            CL.nextHello = now + 2
+            net.start("sserp_hello")
+            net.send()
+        end
+        return
+    end
+    local dt = math.max(timer.frametime(), 0.001)
+    samplePose()
+    -- The chip rides the ground point; the rear is eased here at the server's rate and added on top.
+    CL.lift = CL.lift + (CL.liftWant - CL.lift) * math.min(dt * 3.2, 1)
+    local base = P.pos
+    P.pos = base + P.U * CL.lift
+    local step = base - CL.lastPos
+    CL.vel = CL.vel + (step / dt - CL.vel) * math.min(dt * 12, 1)
+    CL.speed = CL.vel:getLength()
+    if step:getLengthSqr() < 400 * 400 then CL.dist = CL.dist + step:dot(P.F) end
+    local moved = step:getLengthSqr() > 0.0004 or P.F:dot(CL.lastFwd) < 0.999999
+    CL.lastPos, CL.lastFwd = base, P.F
+    -- Lateral undulation: the track the head lays down weaves side to side, wider the faster it goes, and
+    -- every segment follows that track exactly, so the waves stay put on the ground as the body slides through.
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    local amp = (ST.air or CL.speed < 15) and 0 or 12 + 30 * frac
+    CL.weaveA = CL.weaveA + (amp - CL.weaveA) * math.min(dt * 1.5, 1)
+    local ph = CL.dist * math.pi * 2 / 330
+    CL.weaveSlope = CL.weaveA * math.pi * 2 / 330 * math.cos(ph)
+    trailStep(base + P.U:cross(P.F) * (CL.weaveA * math.sin(ph)), P.U)
+
+    -- Strike coil: gathers through the wind-up and holds for the strike. When the strike is over the trail is
+    -- rewritten along the coil, so the body stays coiled and unwinds along its own path as the head moves off.
+    local st = now - AT.biteT
+    if st >= 0 and st < CFG.BITE_WIND + 0.75 then
+        AT.strikeW = math.min(AT.strikeW + dt * 4, 1)
+    elseif AT.strikeW > 0 then
+        if AT.strikeDone ~= AT.biteT then
+            AT.strikeDone = AT.biteT
+            local left = P.U:cross(P.F)
+            local tr = {}
+            for i = 1, #SPIRAL do
+                local x, y = SPIRAL[i][1], SPIRAL[i][2]
+                tr[i] = { pos = base + P.F * x + left * y, up = P.U }
+            end
+            CL.trail = tr
+        end
+        AT.strikeW = math.max(AT.strikeW - dt * 3, 0)
+    end
+
+    local coilTarget = (ST.coil and isValid(AT.coilEnt)) and 1 or 0
+    if coilTarget == 1 then AT.coilAt = AT.coilEnt:getPos() end
+    AT.coilW = AT.coilW + math.clamp(coilTarget - AT.coilW, -dt * 2, dt * 2.5)
+
+    -- Viewers share one CPU budget across all of the owner's chips, so the body's update rate backs off
+    -- with distance and under load, and near the quota it holds its pose instead of erroring.
+    local load = cpuTotalAverage() / cpuMax()
+    if load > 0.5 then CL.gov = math.min(CL.gov + 0.01, 0.25) elseif load < 0.3 then CL.gov = math.max(CL.gov - 0.0015, 0) end
+    if load > 0.8 then return end
+    local d2 = P.pos:getDistanceSqr(eyePos())
+    local band = (d2 > 8000 * 8000 and 1 / 10) or (d2 > 5000 * 5000 and 1 / 20) or (d2 > 2500 * 2500 and 1 / 40) or 1 / 60
+    local interval = CL.riding and 0 or math.max(band, CL.gov)
+    local busy = moved or CL.dirty or AT.coilW > 0.001 or AT.strikeW > 0.001 or now - AT.whipT < CFG.WHIP_TIME + 0.1 or now - AT.biteT < 1.2
+        or now < (AT.rattleT or 0) or math.abs(CL.lift - CL.liftWant) > 0.3 or AT.flare ~= (ST.attack and 1 or 0)
+        or ST.attack or ST.jet or AT.jawKick > 0.5 or now - AT.tongueT < 0.8
+    if now - CL.animT >= interval and busy then
+        local stepT = math.clamp(now - CL.animT, 0.001, 0.1)
+        CL.animT, CL.dirty = now, false
+        poseHead(now, stepT)
+        if moved or AT.coilW > 0.001 or AT.strikeW > 0.001 or now - AT.whipT < CFG.WHIP_TIME + 0.1 or now < (AT.rattleT or 0)
+            or math.abs(CL.lift - CL.liftWant) > 0.3 or now - AT.biteT < 1.3 or not CL.posed then
+            CL.posed = true
+            poseBody(now, base)
+        end
+    end
+    ambientFX(now, base)
+    lockSearch(now)
+
+    if CL.riding and now >= CL.nextAim and isValid(owner()) and CL.viewAim then
+        CL.nextAim = now + 0.05
+        net.start("sserp_aim")
+        net.writeFloat(CL.viewAim.x)
+        net.writeFloat(CL.viewAim.y)
+        net.writeFloat(CL.viewAim.z)
+        net.send(nil, true)
+    end
+end)
+
+net.receive("sserp_state", function() applyFlags(net.readUInt(8)) end)
+net.receive("sserp_lift", function() CL.liftWant = net.readFloat() end)
+net.receive("sserp_lock", function() CL.lock = net.readBool() and net.readEntity() or nil end)
+net.receive("sserp_fx", function()
+    local kind = net.readUInt(4)
+    if kind == FX_KIND.COIL then
+        AT.coilEnt, AT.coilT, AT.coilReady = net.readEntity(), timer.curtime(), timer.curtime() + CFG.COIL_COOLDOWN
+        one(SND.whip, 95, 60, 1)
+        return
+    end
+    local at = (kind == FX_KIND.BITE or kind == FX_KIND.HIT or kind == FX_KIND.CRUSH) and net.readVector() or nil
+    if kind == FX_KIND.WHIP then AT.whipDir = net.readBool() and 1 or -1 end
+    burst(kind, at)
+end)
+
+-- F and the middle mouse button are not keys the server reliably sees from a seat, so the rider's client reports them.
+hook.add("inputPressed", "sserp_keys", function(button)
+    if not CL.riding or player():isTyping() or not isValid(owner()) then return end
+    if button == KEY.F then
+        net.start("sserp_mode")
+        net.send()
+    elseif button == MOUSE.MIDDLE and ST.attack then
+        net.start("sserp_coil")
+        net.send()
+    end
+end)
+
+---------------------------------------------------------------- camera
+
+local function rotate(v, k, c, s) return v * c + k:cross(v) * s + k * (k:dot(v) * (1 - c)) end
+
+-- The camera's up follows the surface the head is on, and its heading is carried by the same rotation, so
+-- turning onto a wall rolls the view with the machine instead of snapping.
+local function camFollow(dt)
+    local target = P.U
+    local nu = Cam.up + (target - Cam.up) * (1 - math.exp(-7 * dt))
+    local len = nu:getLength()
+    nu = len > 0.001 and nu / len or target
+    local axis = Cam.up:cross(nu)
+    local s = axis:getLength()
+    if s > 0.00001 then Cam.fwd = rotate(Cam.fwd, axis / s, Cam.up:dot(nu), s) end
+    Cam.up = nu
+    local f = Cam.fwd - nu * Cam.fwd:dot(nu)
+    local fl = f:getLength()
+    Cam.fwd = fl > 0.001 and f / fl or P.F
+end
+
+hook.add("hudconnected", "sserp_mount", function(_, ply)
+    if ply == player() then CL.hudOn = true end
+end)
+
+hook.add("huddisconnected", "sserp_dismount", function(_, ply)
+    if ply == player() then CL.hudOn, CL.riding = false, false end
+end)
+
+hook.add("mousemoved", "sserp_look", function(x, y)
+    if not CL.riding then return end
+    local a = math.rad(-x * 0.03)
+    Cam.fwd = (Cam.fwd * math.cos(a) + Cam.up:cross(Cam.fwd) * math.sin(a)):getNormalized()
+    Cam.pitch = math.clamp(Cam.pitch + y * 0.03, -55, 75)
+    return true
+end)
+
+hook.add("mouseWheeled", "sserp_zoom", function(delta)
+    if CL.riding then Cam.dist = math.clamp(Cam.dist - delta * 30, 260, 900) end
+end)
+
+hook.add("calcview", "sserp_view", function(_, _, fov, znear, zfar)
+    if not CL.riding or not player():inVehicle() or not hasPermission("render.calcview") then return end
+    local dt = math.max(timer.frametime(), 0.001)
+    camFollow(dt)
+    local p = math.rad(Cam.pitch)
+    local dir = Cam.fwd * math.cos(p) - Cam.up * math.sin(p)
+    local viewUp = Cam.up * math.cos(p) + Cam.fwd * math.sin(p)
+    Cam.pivot = Cam.pivot + (P.pos - Cam.pivot) * math.min(dt * 18, 1)
+    local pivot = Cam.pivot + Cam.up * 70
+    local want = pivot - dir * Cam.dist
+    local tr = trace.hull(pivot, want, Vector(-6, -6, -6), Vector(6, 6, 6), CL.camFilter, MASK.SOLID_BRUSHONLY)
+    local origin = tr.Hit and tr.HitPos + tr.HitNormal * 4 or want
+    -- The unshaken camera ray is what the attacks aim along.
+    CL.viewAim = dir
+    AT.shake = AT.shake * math.exp(-4 * dt)
+    if AT.shake > 0.01 then
+        origin = origin + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)) * (AT.shake * 9)
+    end
+    local now = timer.curtime()
+    local kick = (ST.sprint and CL.speed > CFG.WALK and 8 or 0) + (ST.attack and 4 or 0) + (ST.jet and 6 or 0)
+    local since = now - AT.biteHitT
+    if since >= 0 and since < 0.5 then kick = kick + 14 * (1 - since / 0.5) end
+    CL.fovKick = CL.fovKick + (kick - CL.fovKick) * math.min(dt * 5, 1)
+    return { origin = origin, angles = dir:getAngleEx(viewUp), fov = fov + CL.fovKick, znear = znear, zfar = zfar, drawviewer = true }
+end)
+
+---------------------------------------------------------------- gauges
+
+local function rivetAt(x, y)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(x + 0.6, y + 0.8, 3.4)
+    render.setColor(HUD.brassHi)
+    render.drawFilledCircle(x, y, 2.8)
+    render.setColor(HUD.shine)
+    render.drawFilledCircle(x - 0.8, y - 0.9, 1.2)
+end
+
+-- A riveted brass plate with a dark recessed face; red-lacquered in attack mode.
+local function brassPlate(x, y, w, hh)
+    render.setColor(HUD.brassDeep)
+    render.drawRoundedBox(8, x - 2, y - 2, w + 4, hh + 4)
+    render.setColor(HUD.brassLo)
+    render.drawRoundedBox(7, x, y, w, hh)
+    render.setColor(HUD.brass)
+    render.drawRoundedBox(6, x + 2, y + 2, w - 4, hh - 5)
+    render.setColor(ST.attack and HUD.ragePlate or HUD.iron)
+    render.drawRoundedBox(4, x + 9, y + 9, w - 18, hh - 18)
+    rivetAt(x + 6, y + 6) rivetAt(x + w - 6, y + 6) rivetAt(x + 6, y + hh - 6) rivetAt(x + w - 6, y + hh - 6)
+end
+
+-- A brass-bezelled dial with a cream face, ticks over a 240 degree sweep, an optional red zone and a needle.
+local function dial(cx, cy, r, frac, ticks, redFrom, label)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(cx + 1, cy + 2, r + 9)
+    render.setColor(HUD.brassLo)
+    render.drawFilledCircle(cx, cy, r + 8)
+    render.setColor(HUD.brass)
+    render.drawFilledCircle(cx, cy, r + 5)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(cx, cy, r + 1)
+    render.setColor(HUD.face)
+    render.drawFilledCircle(cx, cy, r)
+    for k = 0, 7 do
+        local a = k / 8 * math.pi * 2 + 0.39
+        rivetAt(cx + math.cos(a) * (r + 5), cy + math.sin(a) * (r + 5))
+    end
+    if redFrom then
+        render.setColor(HUD.redZone)
+        for s = 0, 18 do
+            local a = math.rad(150 + 240 * (redFrom + (1 - redFrom) * s / 18))
+            local c, sn = math.cos(a), math.sin(a)
+            for o = 0, 3 do render.drawLine(cx + c * (r - 4 - o), cy + sn * (r - 4 - o), cx + c * (r - 5 - o) + sn, cy + sn * (r - 5 - o) - c) end
+        end
+    end
+    render.setColor(HUD.ink)
+    for i = 0, ticks do
+        local a = math.rad(150 + 240 * i / ticks)
+        local c, sn = math.cos(a), math.sin(a)
+        local inner = (i % 2 == 0) and r - 13 or r - 8
+        render.drawLine(cx + c * inner, cy + sn * inner, cx + c * (r - 3), cy + sn * (r - 3))
+    end
+    if label then
+        render.setFont(HUD.tag)
+        render.drawSimpleText(cx, cy - r * 0.38, label, TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    end
+    local a = math.rad(150 + 240 * math.clamp(frac, 0, 1))
+    local nx, ny = math.cos(a), math.sin(a)
+    render.setColor(ST.attack and HUD.rage or HUD.redZone)
+    for o = -1, 1 do
+        render.drawLine(cx - nx * r * 0.18 - ny * o, cy - ny * r * 0.18 + nx * o, cx + nx * (r - 9) - ny * o, cy + ny * (r - 9) + nx * o)
+    end
+    render.setColor(HUD.brassHi)
+    render.drawFilledCircle(cx, cy, r * 0.11)
+end
+
+-- A glass indicator lamp in a brass bezel, with its name engraved beneath in dark ink on the housing.
+local function lamp(x, y, on, col, label)
+    render.setColor(HUD.brassDeep)
+    render.drawFilledCircle(x, y + 1, 12)
+    render.setColor(HUD.brassLo)
+    render.drawFilledCircle(x, y, 11)
+    render.setColor(on and col or HUD.glass)
+    render.drawFilledCircle(x, y, 7.5)
+    render.setColor(HUD.ink)
+    render.setFont(HUD.tag)
+    render.drawSimpleText(x, y + 20, label, TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+end
+
+-- A bead arc in a small dial's lower face that fills as a weapon recharges.
+local function chargeArc(dx, dy, q, label)
+    render.setColor(HUD.glass)
+    for s = 0, 16 do
+        local a = math.rad(140 - 100 * s / 16)
+        render.drawFilledCircle(dx + math.cos(a) * 33, dy + math.sin(a) * 33, 3)
+    end
+    render.setColor(q >= 1 and HUD.rage or HUD.amber)
+    for s = 0, math.floor(16 * q) do
+        local a = math.rad(140 - 100 * s / 16)
+        render.drawFilledCircle(dx + math.cos(a) * 33, dy + math.sin(a) * 33, 2.4)
+    end
+    render.setColor(HUD.ink)
+    render.setFont(HUD.tag)
+    render.drawSimpleText(dx, dy + 22, label, TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+end
+
+hook.add("drawhud", "sserp_gauges", function()
+    if not CL.riding then return end
+    local w, h = render.getGameResolution()
+    local now = timer.curtime()
+    local cx = w / 2
+    local frac = math.min(CL.speed / CFG.SPRINT, 1)
+    if ST.attack then
+        local a = 30 + math.sin(now * 3) * 14
+        for i = 0, 5 do
+            render.setRGBA(200, 16, 10, a * (1 - i / 6))
+            render.drawRectFast(0, i * 10, w, 10)
+            render.drawRectFast(0, h - (i + 1) * 10, w, 10)
+            render.drawRectFast(i * 10, 0, 10, h)
+            render.drawRectFast(w - (i + 1) * 10, 0, 10, h)
+        end
+        brassPlate(cx - 150, 18, 300, 52)
+        render.setColor(HUD.rage)
+        render.setFont(HUD.big)
+        render.drawSimpleText(cx, 44, now - AT.modeT < CFG.ARM_TIME and "ARMING" or (ST.coil and "CRUSHING" or "ATTACK MODE"),
+            TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+        -- Reticle at screen centre: where the bite and the spit go.
+        local sx, sy = w / 2, h / 2
+        render.setColor(now < AT.biteReady and HUD.cream or HUD.rage)
+        for o = 0, 1 do render.drawCircle(sx, sy, 12 + o) end
+        render.drawLine(sx - 22, sy, sx - 7, sy)
+        render.drawLine(sx + 7, sy, sx + 22, sy)
+        local t = CL.lock
+        if isValid(t) then
+            local sp = (t:getPos() + Vector(0, 0, 40)):toScreen()
+            if sp.visible then
+                local dist = t:getPos():getDistance(P.pos)
+                local sz = math.clamp(9000 / math.max(dist, 1), 22, 90)
+                local x, y, l = sp.x, sp.y, sz * 0.35
+                render.setColor(HUD.rage)
+                for o = 0, 1 do
+                    local d = sz + o
+                    render.drawLine(x - d, y - d, x - d + l, y - d) render.drawLine(x - d, y - d, x - d, y - d + l)
+                    render.drawLine(x + d, y - d, x + d - l, y - d) render.drawLine(x + d, y - d, x + d, y - d + l)
+                    render.drawLine(x - d, y + d, x - d + l, y + d) render.drawLine(x - d, y + d, x - d, y + d - l)
+                    render.drawLine(x + d, y + d, x + d - l, y + d) render.drawLine(x + d, y + d, x + d, y + d - l)
+                end
+                render.setFont(HUD.small)
+                local coilNote = (dist <= CFG.COIL_RANGE and now >= AT.coilReady) and "  in coil range" or ""
+                render.drawSimpleText(x, y + sz + 14, string.format("%dm%s", math.floor(dist * 0.019), coilNote), TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+            end
+        end
+    end
+
+    -- The instrument housing: one cast-brass silhouette swelling round the big dial, sloping to the small ones.
+    local bigY, smallY, sx = h - 112, h - 74, 196
+    local S = HUD.housing
+    S[1][1], S[1][2] = cx, bigY
+    S[2][1], S[2][2] = cx - sx, smallY
+    S[3][1], S[3][2] = cx + sx, smallY
+    S[4][1], S[4][2] = cx - 104, h - 62
+    S[5][1], S[5][2] = cx + 104, h - 62
+    for layer = 1, 3 do
+        local pad = (layer == 1 and 6) or (layer == 2 and 3) or 0
+        render.setColor((layer == 1 and HUD.brassDeep) or (layer == 2 and HUD.brassLo) or HUD.brass)
+        for _, c in ipairs(S) do render.drawFilledCircle(c[1], c[2], c[3] + pad) end
+        render.drawRoundedBox(24, cx - sx - 40 - pad, h - 64 - pad, sx * 2 + 80 + pad * 2, 52 + pad * 2)
+    end
+    dial(cx, bigY, 80, frac, 12, 0.75, "SPEED")
+    render.setColor(HUD.iron)
+    render.drawRoundedBox(3, cx - 31, bigY + 31, 62, 20)
+    render.setColor(HUD.amber)
+    render.setFont(HUD.odo)
+    render.drawSimpleText(cx, bigY + 41, string.format("%04d", math.floor(CL.speed + 0.5)), TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
+    local boil = PW.eng * (0.45 + 0.35 * frac + (ST.attack and 0.12 or 0) + (ST.jet and 0.08 or 0) + math.sin(now * 2.3) * 0.015)
+    dial(cx - sx, smallY, 44, boil, 8, 0.8, "BOILER")
+    local tilt = math.deg(math.acos(math.clamp(P.U.z, -1, 1))) / 180
+    dial(cx + sx, smallY, 44, tilt, 4, nil, ST.air and "AIRBORNE" or "GRIP")
+    if ST.attack then
+        chargeArc(cx - sx, smallY, 1 - math.clamp((AT.biteReady - now) / CFG.BITE_COOLDOWN, 0, 1), "BITE")
+        chargeArc(cx + sx, smallY, 1 - math.clamp((AT.coilReady - now) / CFG.COIL_COOLDOWN, 0, 1), "COIL")
+    end
+    lamp(cx - 122, h - 72, ST.lamps or ST.attack, HUD.amber, "LAMP")
+    lamp(cx - 94, h - 44, ST.low, HUD.amber, "LOW")
+    lamp(cx + 94, h - 44, ST.sprint, HUD.amber, "SPRINT")
+    lamp(cx + 122, h - 72, ST.attack and now >= AT.whipReady, HUD.rage, "WHIP")
+
+    -- The controls card shows on mounting and again whenever the mode changes.
+    local age = now - math.max(CL.mountT, AT.cardT)
+    if age < 14 and age > 0 then
+        local keys = ST.attack and HUD.attackKeys or HUD.keys
+        local slide = math.min(age / 0.4, 1) * math.min((14 - age) / 0.6, 1)
+        local kx, ky = w - 32 - 480 * slide, 80
+        brassPlate(kx, ky, 470, 40 + #keys * 24)
+        render.setColor(HUD.cream)
+        render.setFont(HUD.small)
+        for i, line in ipairs(keys) do render.drawSimpleText(kx + 24, ky + 8 + i * 24, line, TEXT_ALIGN.LEFT, TEXT_ALIGN.CENTER) end
+    end
+end)
+
+hook.add("permissionrequest", "sserp_permissions", function() if CL.ready then setupFX() end end)
+
+hook.add("removed", "sserp_cleanup", function()
+    CL.riding = false
+    for _, k in ipairs({ "engine", "slither" }) do
+        if FX[k] then pcall(FX[k].stop, FX[k]) end
+    end
+    for _, k in ipairs({ "emitter", "jetEmitter", "embers" }) do
+        if FX[k] and FX[k]:isValid() then FX[k]:destroy() end
+    end
+end)

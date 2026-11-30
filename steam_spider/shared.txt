@@ -1,0 +1,73 @@
+--@name Steam Spider Shared
+--@author Tyler and Claude
+--@shared
+
+-- AI generated script (Claude). Settings and helpers both realms of ai/steam_spider.txt use; tune the machine here.
+
+-- Master volume for every sound the spider makes: 1 is full, 0.5 half, 0 silent.
+local VOLUME = 0.4
+
+local CFG = {
+    RIDE = 95, CROUCH = 45, WALK = 260, SPRINT = 620, TURN = math.rad(220), GRAVITY = 600, LEAP = 520,
+    PROBE = 150, WHISTLE_COOLDOWN = 1.5, ATTACK_RIDE = 72, SLAM_COOLDOWN = 3, SLAM_RADIUS = 260,
+    -- Front strike: rear and cock (WIND), stab forward and down (STRIKE), stay buried (HOLD); REACH is how
+    -- far ahead of the body the two front feet drive in.
+    SLAM_WIND = 0.6, SLAM_STRIKE = 0.09, SLAM_HOLD = 0.35, SLAM_REACH = 290,
+    -- Arming: power transfer, a vent blast, then each blade group (front, mid, rear legs, then the mandible
+    -- teeth) creeps out under pressure and snaps home, before it rears and stamps. Weapons wait for it.
+    ARM_TIME = 3.3, ARM_SEQ = { 0.95, 1.5, 2.05, 2.5, 0.5 }, CREEP = 0.3, SNAP = 0.07,
+    -- Belly cannon: charge, reload, blast radius, and the trunnion and barrel length (mirrors the model).
+    CANNON_CHARGE = 0.6, CANNON_COOLDOWN = 6, CANNON_RADIUS = 380, CANNON_PIVOT = Vector(20, 0, -51), CANNON_LEN = 110,
+    -- The shell is visible in flight; the blast lands when it arrives, not when it leaves the barrel.
+    SHELL_SPEED = 5000,
+    -- Steam jet: pressure builds for JET_CHARGE seconds before it erupts; RECOIL is the backward slide while firing.
+    JET_CHARGE = 0.3, JET_RECOIL = 70,
+    -- Pounce: how long it coils down before springing at a locked target.
+    POUNCE_COIL = 0.32,
+    -- Power: unmanned it sinks to REST on its folded legs. Boarding boots it over POWER_UP seconds (controls
+    -- locked): from POWER_LIFT it glides up while each leg pair's rams lock NOTCH apart, rear pair first.
+    -- Leaving, it glides down from DROP as the rams release DROP_GAP apart, settling at POWER_DOWN.
+    -- Sentinel (the owner says !sentinel): it guards its post alone, engaging only NPCs inside SENTRY_RANGE of
+    -- the post. SENTRY_PLAYERS also lets it attack players other than the owner. It walks round anything taller
+    -- than its body, and climbs only after SENTRY_CLIMB seconds of finding no way round.
+    SENTRY_RANGE = 2200, SENTRY_PLAYERS = false, SENTRY_CLIMB = 5,
+    -- Coal: when on, the boiler burns coal while powered and the machine shuts down when it runs dry. Refuel by
+    -- opening the firebox door at the back of the boiler (E, while it is powered down) and carrying coal lumps
+    -- from the Spider Garage's bunker into it. COAL_BURN is the fraction burned per second idling; walking,
+    -- sprinting, attack mode and the steam jet burn more. Each lump adds COAL_LUMP.
+    COAL = true, COAL_BURN = 1 / 1500, COAL_LUMP = 0.2,
+    -- How many times a second the server steps the machine's motion; lower is cheaper, viewers interpolate it.
+    SIM_RATE = 30,
+    -- The firebox mouth in body space, where lumps are taken in.
+    HATCH_POS = Vector(-214, 0, 37),
+    -- For fun: also walk on the map's invisible boundaries (player-clip brushes and the skybox walls).
+    CLIMB_BOUNDS = true,
+    -- Walk on props (anyone's) as well as the world. Players, NPCs and NextBots are never treated as ground.
+    WALK_PROPS = true,
+    REST = 40, POWER_UP = 2.8, POWER_LIFT = 0.9, NOTCH = 0.45, DROP = 0.6, DROP_GAP = 0.6, POWER_DOWN = 2.6,
+}
+-- What the machine can stand on and climb: world brushes, plus invisible boundaries when CLIMB_BOUNDS is on.
+local SURF = bit.bor(CFG.WALK_PROPS and MASK.SOLID or MASK.SOLID_BRUSHONLY, CFG.CLIMB_BOUNDS and CONTENTS.PLAYERCLIP or 0)
+-- Never ground: living things. `own` is the machine's own parts and riders, which the trace must pass through.
+local function groundFilter(own)
+    return function(e)
+        -- Client-only entities (death ragdolls, for one) arrive as nil; they are never ground.
+        if not e or not e:isValid() then return false end
+        for _, o in ipairs(own) do if e == o then return false end end
+        return not (e:isPlayer() or e:isNPC() or e:isNextBot())
+    end
+end
+local function solidHit(tr) return tr.Hit and (CFG.CLIMB_BOUNDS or not tr.HitSky) end
+local FLAG = { AIR = 1, LAMPS = 2, SPRINT = 4, CROUCH = 8, MANNED = 16, ATTACK = 32, JET = 64, SENTRY = 128, CLAMP = 256, HATCH = 512 }
+local FX_KIND = { WHISTLE = 1, LEAP = 2, ROAR = 3, WINDUP = 4, SLAM = 5, BITE = 6, HIT = 7, CHARGE = 8, FIRE = 9, ALERT = 10, POUNCE = 11, SQUARE = 12, STOKE = 13 }
+
+-- Where the belly cannon can point for an aim: up to 25 degrees either side of the nose, 26 down to 3 up (any
+-- higher and the barrel would rise into the keel).
+local function cannonDir(aim, fwd, up)
+    local left = up:cross(fwd)
+    local e = math.clamp(math.asin(math.clamp(aim:dot(up), -1, 1)), -0.45, 0.05)
+    local yaw = math.clamp(math.atan2(aim:dot(left), aim:dot(fwd)), -0.44, 0.44)
+    return (fwd * math.cos(yaw) + left * math.sin(yaw)) * math.cos(e) + up * math.sin(e)
+end
+
+return { VOLUME = VOLUME, CFG = CFG, SURF = SURF, groundFilter = groundFilter, solidHit = solidHit, FLAG = FLAG, FX_KIND = FX_KIND, cannonDir = cannonDir }

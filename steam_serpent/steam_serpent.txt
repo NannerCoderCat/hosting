@@ -1,0 +1,20 @@
+--@name Steam Serpent
+--@author Tyler and Claude
+--@shared
+--@include ai/steam_serpent/client.txt
+--@include ai/steam_serpent/server.txt
+--@permissions prop.create entities.setPos entities.setAngles entities.setParent entities.setRenderProperty vehicle.thirdPerson hologram.create hologram.setRenderProperty mesh material.create material.load render.offscreen render.calcview render.hud input particle.create light.create sound.create entities.emitSound find
+
+-- AI generated script (Claude). A rideable steam-driven serpent that slithers over floors, walls and ceilings.
+-- Sit in the cab on its head: W/A/S/D move relative to the camera, mouse looks, Shift sprints, Ctrl keeps the
+-- head low, Space springs forward, R toggles the lamp, Mouse1 hisses, the wheel zooms, E gets out.
+-- F switches attack mode: the hood flares and the head rears. Then Mouse1 (hold) spits scalding steam, Mouse2
+-- is a lunging bite, Space whips the tail, and middle mouse coils round and crushes whoever you are locked onto
+-- (aim at them to lock). Damage goes through staff.applyDamage when the owner is staff, else Entity:applyDamage.
+-- Settings, including the master VOLUME, are in ai/steam_serpent/shared.txt.
+
+if SERVER then
+    require("ai/steam_serpent/server.txt")
+else
+    require("ai/steam_serpent/client.txt")
+end
