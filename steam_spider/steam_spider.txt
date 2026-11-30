@@ -21,3 +21,5 @@ if SERVER then
 else
     require("ai/steam_spider/client.txt")
 end
+
+if SERVER then print("[Steam Spider] update test: loaded the new commit from GitHub") end
