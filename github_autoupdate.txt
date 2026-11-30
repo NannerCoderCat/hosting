@@ -31,11 +31,15 @@ end
 local function unpackBundle(data)
     local b, i = {files = {}}, 1
     while data and i <= #data do
-        local name, len, start = data:match("^([^\n]*)\n(%d+)\n()", i)
-        if not name then return nil end
-        local src = data:sub(start, start + tonumber(len) - 1)
+        -- Plain finds: Starfall rejects patterns that may scan a string this long.
+        local a = data:find("\n", i, true)
+        local c = a and data:find("\n", a + 1, true)
+        local len = c and tonumber(data:sub(a + 1, c - 1))
+        if not len then return nil end
+        local name, start = data:sub(i, a - 1), c + 1
+        local src = data:sub(start, start + len - 1)
         if name == "main" or name == "loader" then b[name] = src else b.files[name] = src end
-        i = start + tonumber(len)
+        i = start + len
     end
     return b.main and b or nil
 end
