@@ -286,11 +286,12 @@ end
 -- Sabre-profile blade teeth hanging from an edge, one per span of xs, hooked back toward lower x. Only the long
 -- convex front edge is ground: a steel bevel that runs out to nothing at the root and at the point. The root and
 -- the concave back edge are flat iron sides, and the blade thins toward the point. at(x) is the edge point,
--- out(xa, xb) the outward normal, depth(x) the tooth length.
+-- out(xa, xb) the outward normal, depth(x) the tooth length, down the way the teeth point (default straight down).
 local PROFILE = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 0.95, 0.32 }, { 0.78, 0.66 }, { 0.45, 0.9 }, { 0.04, 1 },
     { 0.18, 0.6 }, { 0.08, 0.28 }, { 0, 0 } }
 local EDGE_FROM, EDGE_TO = 3, 7
-local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol)
+local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol, down)
+    local dn = down or -UZ
     for i = 1, #xs - 1 do
         local xa, xb = xs[i], xs[i + 1]
         local pa, pb = at(xa), at(xb)
@@ -298,7 +299,7 @@ local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol)
         local d = depth((xa + xb) * 0.5)
         local outline, half, c = {}, {}, Vector()
         for k, q in ipairs(PROFILE) do
-            local p = pa + along * q[1] - UZ * (q[2] < 0 and q[2] * root or q[2] * d)
+            local p = pa + along * q[1] + dn * (q[2] < 0 and q[2] * root or q[2] * d)
             outline[k] = p
             half[k] = n * (th * 0.5 * (1 - 0.85 * math.max(q[2], 0) ^ 2))
             c = c + p
@@ -326,7 +327,7 @@ local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol)
                 face(outline[k] + h1, outline[k2] + h2, outline[k2] - h2, outline[k] - h1, c, col)
             end
         end
-        if boltCol then rivet(pa + along * 0.5 - UZ * (d * 0.14) + n * (th * 0.5), n, 0.75, boltCol) end
+        if boltCol then rivet(pa + along * 0.5 + dn * (d * 0.14) + n * (th * 0.5), n, 0.75, boltCol) end
     end
 end
 
@@ -503,7 +504,22 @@ local function buildHead()
             return Vector(-along.y, along.x, 0) * sy * (along.x > 0 and 1 or -1)
         end
         serrate({ 2, 12, 21.5, 30.5, 39, 47, 54.5, 61.5, 68, 74, 79.5, 84.5, 89 }, lip, lipOut,
-            function(x) return 11 - 7 * math.max(x - 10, 0) / 79 end, 1.5, 1.6, K.iron, K.steelLight, K.brassDark)
+            function(x) return 11 - 7 * math.max(x - 10, 0) / 79 end, 0.5, 1.6, K.iron, K.steelLight, K.brassDark)
+    end
+    -- The roof of the mouth: a copper palate under the skull, crossed by iron baffle ribs. The closed jaw hides it.
+    local function roof(x, drop, w)
+        local r = sample(SKULL, x)
+        return r[6] * w, r[7] - drop
+    end
+    local palate = {}
+    for i, x in ipairs({ -26, -8, 12, 30, 46, 62, 74, 84 }) do
+        local hw, z = roof(x, 0.6, 0.86)
+        palate[i] = { Vector(x, hw, z), Vector(x, -hw, z), Vector(x, -hw, z - 0.5), Vector(x, hw, z - 0.5) }
+    end
+    loft(palate, K.copperDark)
+    for x = -18, 78, 8 do
+        local hw, z = roof(x, 1.6, 0.8)
+        beam(Vector(x, -hw, z), Vector(x, hw, z), 0.55, K.ironDark)
     end
     -- Stacks behind the cab, raked back.
     local sdir = Vector(-0.42, 0, 0.9):getNormalized()
@@ -555,6 +571,30 @@ local function buildHead()
             if n.y * sy < 0 then n = n * -1 end
             rivet((top + bot) * 0.5 + n * 0.1, n, 0.9, K.brassDark)
         end
+    end
+    -- The floor of the mouth: a copper gullet between brass rails.
+    local gullet = {}
+    for i, t in ipairs({ 8, 30, 60, 84, 100 }) do
+        local r = sample(JAWS, t)
+        local hw = r[2] * 0.6
+        gullet[i] = { Vector(t, hw, r[3] + 0.6), Vector(t, -hw, r[3] + 0.6), Vector(t, -hw, r[3] - 0.4), Vector(t, hw, r[3] - 0.4) }
+    end
+    loft(gullet, K.copperDark)
+    -- The bottom fangs: blade teeth up from the jaw's top edge, raked back, and a long fang near the front.
+    for _, sy in ipairs({ -1, 1 }) do
+        for _, pair in ipairs({ { 10, 30 }, { 30, 60 }, { 60, 84 }, { 84, 100 } }) do
+            local a, b = sample(JAWS, pair[1]), sample(JAWS, pair[2])
+            beam(Vector(pair[1], sy * a[2] * 0.66, a[3] + 0.9), Vector(pair[2], sy * b[2] * 0.66, b[3] + 0.9), 0.6, K.brass)
+        end
+        local edge = function(t) local r = sample(JAWS, t) return Vector(t, sy * r[2] * 0.8, r[3]) end
+        local edgeOut = function(ta, tb)
+            local a, b = sample(JAWS, ta), sample(JAWS, tb)
+            local along = Vector(tb - ta, sy * (b[2] - a[2]) * 0.8, 0):getNormalized()
+            return Vector(-along.y, along.x, 0) * sy * (along.x > 0 and 1 or -1)
+        end
+        serrate({ 30, 39, 47.5, 55.5, 63, 70, 76.5, 82.5 }, edge, edgeOut,
+            function(t) return 6.5 - 2.5 * (t - 30) / 52 end, 0.6, 1.4, K.iron, K.steelLight, nil, UZ)
+        serrate({ 85, 96 }, edge, edgeOut, function() return 12 end, 0.6, 2, K.iron, K.steelLight, K.brassDark, UZ)
     end
     for _, sy in ipairs({ -1, 1 }) do
         tube(Vector(0, sy * 25, 0), Vector(0, sy * 31, 0), 4, 4, 6, K.gold, true, true)
@@ -676,10 +716,47 @@ local function buildSegment(r)
         local p, n = onShell(r, 2, deg)
         tube(p - n, p + n * (r * 0.42) - UX * (r * 0.4), r * 0.08 + 0.8, 0.2, 4, K.steelLight, false, true)
     end
-    for _, v in ipairs(segVents(r)) do box(v.p + v.n * 0.1, v.n, v.w, v.l, 0.4, r * 0.035 + 0.5, r * 0.17, K.soot) end
-    local belly = onShell(r, -8, 270)
-    box(belly - UZ * 0.3, UX, UY, UZ, 7, r * 0.26, 0.9, K.steel)
-    for _, x in ipairs({ -4, 4 }) do bolt(belly + Vector(x, 0, -1.2), -UZ, 0.9, 0.5, K.brassDark) end
+    -- Each vent is a louvre: a sooty recess inside a brass frame, crossed by iron slats. The glow (its own mesh)
+    -- sits between the recess floor and the slats, well clear of both.
+    for _, v in ipairs(segVents(r)) do
+        local hw, hl = r * 0.035 + 0.5, r * 0.17
+        box(v.p - v.n * 0.2, v.n, v.w, v.l, 0.4, hw, hl, K.soot)
+        local c = v.p + v.n * 0.5
+        for _, s in ipairs({ -1, 1 }) do
+            box(c + v.w * (s * hw), v.n, v.w, v.l, 0.4, 0.35, hl + 0.35, K.brass)
+            box(c + v.l * (s * hl), v.n, v.w, v.l, 0.4, hw, 0.35, K.brass)
+        end
+        for _, f in ipairs({ -0.5, 0, 0.5 }) do box(v.p + v.n * 0.75 + v.l * (f * hl), v.n, v.w, v.l, 0.25, hw, 0.3, K.ironDark) end
+    end
+    -- Rivets round the gold skirt band.
+    for j = 0, 9 do
+        local p, n = onShell(r, -18, 18 + j * 36)
+        rivet(p + n * 1.05, n, r * 0.02 + 0.55, K.brassDark)
+    end
+    -- A copper steam line along each upper flank, held by iron clamps, flanged at both ends.
+    for _, deg in ipairs({ 36, 144 }) do
+        local a, an = onShell(r, -15, deg)
+        local b, bn = onShell(r, 12, deg)
+        local pr = r * 0.035 + 0.8
+        local p1, p2 = a + an * (pr + 0.6), b + bn * (pr + 0.6)
+        tube(p1, p2, pr, pr, 8, K.copper, false, false)
+        for _, f in ipairs({ 0, 1 }) do
+            local q = p1 + (p2 - p1) * f
+            lathe(q - (p2 - p1):getNormalized() * 0.5, (p2 - p1):getNormalized(), { { 0, pr + 0.5 }, { 1, pr + 0.5 } }, 8, K.copperDark)
+        end
+        for _, f in ipairs({ 0.3, 0.7 }) do
+            local q = p1 + (p2 - p1) * f
+            beam(onShell(r, -15 + 27 * f, deg), q, 0.45, K.ironDark)
+            band(q, (p2 - p1):getNormalized(), 0, pr, 0.6, 0.35, 8, K.ironDark)
+        end
+    end
+    -- Three overlapping steel scutes under the belly, each bolted at its sides.
+    for i, x in ipairs({ -14, -5, 4 }) do
+        local belly = onShell(r, x, 270)
+        local drop = 0.3 + i * 0.25
+        box(belly - UZ * drop, UX, UY, UZ, 4.3, r * 0.3, 0.6, K.steel)
+        for _, sy in ipairs({ -1, 1 }) do bolt(belly + Vector(0, sy * r * 0.22, -drop - 0.6), -UZ, 0.8, 0.4, K.brassDark) end
+    end
 end
 
 -- Equipment carried on every fourth segment: a pressure gauge on the left flank, a valve handwheel on the right
@@ -712,7 +789,7 @@ end
 
 -- The light in a segment's vents, drawn unlit over the dark slits.
 local function buildSegGlow(r, col)
-    for _, v in ipairs(segVents(r)) do box(v.p + v.n * 0.35, v.n, v.w, v.l, 0.25, r * 0.035, r * 0.15, col) end
+    for _, v in ipairs(segVents(r)) do box(v.p + v.n * 0.62, v.n, v.w, v.l, 0.06, r * 0.035 + 0.1, r * 0.17 - 0.1, col) end
 end
 
 -- The tail: a long taper ending in a rattle of brass beads.

@@ -54,7 +54,7 @@ local AT = {
 }
 local PW = { t = -100, seen = false, eng = 0, eyes = nil, fired = {} }
 local CL = {
-    ready = false, thread = nil, hudOn = false, riding = false, mountT = -100, holo = {}, segs = {}, segGlow = {}, weaveA = 0, weaveSlope = 0, kits = {}, tan = {},
+    ready = false, thread = nil, hudOn = false, riding = false, mountT = -100, holo = {}, segs = {}, segGlow = {}, weaveA = 0, weaveSlope = 0, kits = {}, tan = {}, side = {},
     vel = Vector(), speed = 0, lastPos = chip():getPos(), lastFwd = chip():getForward(), dist = 0,
     lift = 0, liftWant = 0, trail = {}, cen = {}, ups = {}, animT = 0, gov = 0, dirty = true,
     nextAim = 0, nextHello = 0, nextSound = 0, nextSteam = 0, fovKick = 0, lock = nil, red = false,
@@ -292,14 +292,23 @@ end
 
 ---------------------------------------------------------------- body
 
-local function place(h, pos, tangent, up)
+-- prevLeft is the segment's side from the last frame. Where up runs nearly along the body (a vertical neck, a
+-- tight bend over an edge) up x tangent loses its direction and can change sign, rolling the segment half a
+-- turn, so the old side, squared to the new tangent, is kept there instead. Returns the side used.
+local function place(h, pos, tangent, up, prevLeft)
     local left = up:cross(tangent)
-    if left:getLengthSqr() < 0.0001 then return end
+    local held = prevLeft and prevLeft - tangent * prevLeft:dot(tangent)
+    if held and held:getLengthSqr() > 0.01 then
+        held = held:getNormalized()
+        if left:getLengthSqr() < 0.09 or left:getNormalized():dot(held) < 0 then left = held end
+    end
+    if left:getLengthSqr() < 0.0001 then return prevLeft end
     left = left:getNormalized()
     h:setPos(pos)
     -- A baked mesh draws yawed a quarter turn, so the hologram faces the body's right.
     local right = left * -1
     h:setAngles(right:getAngleEx(tangent:cross(left)))
+    return left
 end
 
 local function smooth(x)
@@ -420,12 +429,21 @@ local function poseBody(now, base)
     for k = 1, COUNT + 1 do
         local h = CL.segs[k]
         if h then
-            local ahead, behind = cen[k - 1] or neck, cen[k + 1] or (cen[k] * 2 - cen[k - 1])
-            local t = ahead - behind
+            -- The tangent sums the unit directions to the neighbours, so a hairpin cannot cancel it out; if it
+            -- still vanishes, last frame's is kept.
+            local ahead, behind = cen[k - 1] or neck, cen[k + 1]
+            local t = Vector()
+            local da = ahead - cen[k]
+            if da:getLengthSqr() > 0.0001 then t = t + da:getNormalized() end
+            if behind then
+                local db = cen[k] - behind
+                if db:getLengthSqr() > 0.0001 then t = t + db:getNormalized() end
+            end
+            if t:getLengthSqr() < 0.04 then t = CL.tan[k] or t end
             if t:getLengthSqr() > 0.0001 then
                 t = t:getNormalized()
                 CL.tan[k] = t
-                place(h, cen[k], t, ups[k])
+                CL.side[k] = place(h, cen[k], t, ups[k], CL.side[k])
             end
         end
     end
