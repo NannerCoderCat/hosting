@@ -283,37 +283,48 @@ local function blade(pts, ws, ts, wd, col)
     loft(rings, col)
 end
 
--- Sabre-profile blade teeth hanging from an edge, one per span of xs, hooked back toward lower x: a long convex
--- cutting edge in front, a concave back edge. Each is a flat iron body with steel bevels ground down to a sharp
--- edge all round. at(x) is the edge point, out(xa, xb) the outward normal, depth(x) the tooth length.
-local PROFILE = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 0.95, 0.32 }, { 0.78, 0.66 }, { 0.45, 0.9 }, { 0.06, 1 },
-    { 0.16, 0.62 }, { 0.07, 0.3 }, { 0, 0 } }
+-- Sabre-profile blade teeth hanging from an edge, one per span of xs, hooked back toward lower x. Only the long
+-- convex front edge is ground: a steel bevel that runs out to nothing at the root and at the point. The root and
+-- the concave back edge are flat iron sides, and the blade thins toward the point. at(x) is the edge point,
+-- out(xa, xb) the outward normal, depth(x) the tooth length.
+local PROFILE = { { 0, -1 }, { 1, -1 }, { 1, 0 }, { 0.95, 0.32 }, { 0.78, 0.66 }, { 0.45, 0.9 }, { 0.04, 1 },
+    { 0.18, 0.6 }, { 0.08, 0.28 }, { 0, 0 } }
+local EDGE_FROM, EDGE_TO = 3, 7
 local function serrate(xs, at, out, depth, root, th, col, edgeCol, boltCol)
     for i = 1, #xs - 1 do
         local xa, xb = xs[i], xs[i + 1]
         local pa, pb = at(xa), at(xb)
         local n, along = out(xa, xb), (pb - pa)
         local d = depth((xa + xb) * 0.5)
-        local outline, c = {}, Vector()
+        local outline, half, c = {}, {}, Vector()
         for k, q in ipairs(PROFILE) do
             local p = pa + along * q[1] - UZ * (q[2] < 0 and q[2] * root or q[2] * d)
             outline[k] = p
+            half[k] = n * (th * 0.5 * (1 - 0.85 * math.max(q[2], 0) ^ 2))
             c = c + p
         end
         c = c / #outline
-        -- The bevel is a band about 1.3 wide, narrower where the tooth thins toward its tip.
         local inner = {}
         for k, p in ipairs(outline) do
-            local toC = c - p
-            inner[k] = p + toC:getNormalized() * math.min(toC:getLength() * 0.45, 1.3)
+            if k > EDGE_FROM and k < EDGE_TO then
+                local toC = c - p
+                inner[k] = p + toC:getNormalized() * math.min(toC:getLength() * 0.4, 1.4)
+            else
+                inner[k] = p
+            end
         end
-        local h = n * (th * 0.5)
+        local hc = n * (th * 0.5)
         for k = 1, #outline do
             local k2 = k % #outline + 1
-            face(c + h, inner[k] + h, inner[k2] + h, inner[k2] + h, c, col)
-            face(c - h, inner[k] - h, inner[k2] - h, inner[k2] - h, c, col)
-            face(inner[k] + h, inner[k2] + h, outline[k2], outline[k], c, edgeCol)
-            face(inner[k] - h, inner[k2] - h, outline[k2], outline[k], c, edgeCol)
+            local h1, h2 = half[k], half[k2]
+            face(c + hc, inner[k] + h1, inner[k2] + h2, inner[k2] + h2, c, col)
+            face(c - hc, inner[k] - h1, inner[k2] - h2, inner[k2] - h2, c, col)
+            if k >= EDGE_FROM and k < EDGE_TO then
+                face(inner[k] + h1, inner[k2] + h2, outline[k2], outline[k], c, edgeCol)
+                face(inner[k] - h1, inner[k2] - h2, outline[k2], outline[k], c, edgeCol)
+            else
+                face(outline[k] + h1, outline[k2] + h2, outline[k2] - h2, outline[k] - h1, c, col)
+            end
         end
         if boltCol then rivet(pa + along * 0.5 - UZ * (d * 0.14) + n * (th * 0.5), n, 0.75, boltCol) end
     end
