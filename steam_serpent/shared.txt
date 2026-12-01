@@ -11,7 +11,7 @@ local CFG = {
     RIDE = 32, WALK = 300, SPRINT = 680, TURN = math.rad(200), GRAVITY = 600, PROBE = 150, SPRING = 420,
     -- How high the head rears off the surface in each state.
     LIFT_MOVE = 16, LIFT_IDLE = 70, LIFT_STALK = 100, LIFT_REAR = 210, LIFT_COIL = 230,
-    ARM_TIME = 1.6, POWER_UP = 2, HISS_COOLDOWN = 1.2,
+    ARM_TIME = 2.4, POWER_UP = 2, HISS_COOLDOWN = 1.2,
     -- Bite: rear back (WIND), then strike REACH along the aim, hurting everything within RADIUS of that point.
     BITE_WIND = 0.4, BITE_REACH = 330, BITE_RADIUS = 120, BITE_COOLDOWN = 2,
     -- Tail whip: the blow lands WHIP_HIT into the swing, along the last third of the body.

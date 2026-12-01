@@ -45,12 +45,16 @@ local HUD = {
         "Middle mouse   Coil and crush the locked target", "Aim at something living to lock on", "F   Stand down" },
 }
 
+-- The arming sequence, in seconds after the switch: the vents light tail to head from vents over ventSpan, the
+-- hood racks open in four clicks from hood, and the eyes and jaw come alive at ignite. CFG.ARM_TIME ends it.
+local ARM = { vents = 0.25, ventSpan = 0.8, hood = 0.55, click = 0.2, ignite = 1.25 }
+
 local ST = { air = false, lamps = false, sprint = false, low = false, manned = false, attack = false, jet = false, coil = false }
 -- Attack and effect timing on this client.
 local AT = {
     modeT = -100, seen = false, flare = 0, shake = 0, biteT = -100, biteHitT = -100, biteAt = nil, biteReady = 0,
     whipT = -100, whipDir = 1, whipReady = 0, coilEnt = nil, coilT = -100, coilW = 0, coilAt = Vector(), coilReady = 0,
-    jetT = 0, nextJet = 0, nextBeat = 0, nextGrowl = 0, cardT = -100, jawKick = 0, strikeW = 0, strikeDone = -100, nextValve = 0, tongueT = -100, nextTongue = 0, tongueOut = 0,
+    beat = 0, igniteT = -100, jetT = 0, nextJet = 0, nextBeat = 0, nextGrowl = 0, cardT = -100, jawKick = 0, strikeW = 0, strikeDone = -100, nextValve = 0, tongueT = -100, nextTongue = 0, tongueOut = 0,
 }
 local PW = { t = -100, seen = false, eng = 0, eyes = nil, fired = {} }
 local CL = {
@@ -114,7 +118,7 @@ local function applyFlags(f)
     local now = timer.curtime()
     -- A late joiner sees the settled state rather than a replay of a transition.
     if ST.attack ~= wasAttack or not AT.seen then
-        AT.modeT, AT.cardT, AT.seen = AT.seen and now or now - 10, now, true
+        AT.modeT, AT.cardT, AT.seen, AT.beat = AT.seen and now or now - 10, now, true, 0
     end
     if ST.manned ~= wasManned or not PW.seen then
         PW.t, PW.fired, PW.seen = PW.seen and now or now - 10, {}, true
@@ -490,25 +494,52 @@ local function poseHead(now, dt)
 
     AT.jawKick = AT.jawKick * math.exp(-4 * dt)
     local open = 3 + AT.jawKick
+    local a = now - AT.modeT
     if ST.attack then open = open + 11 + math.sin(now * 1.6) * 3 end
+    -- Arming, the jaw stays latched shut until the furnace lights.
+    if ST.attack and a < ARM.ignite then open = 0 end
     if ST.jet then open = 38 end
     if st >= 0 and st < CFG.BITE_WIND then open = 20 + 34 * (st / CFG.BITE_WIND) end
     if st >= CFG.BITE_WIND + 0.1 and st < CFG.BITE_WIND + 0.5 then open = 0 end
     H.jaw:setLocalAngles(hinged(Angle(open, 0, 0)))
 
-    local target = (ST.attack and 1 or 0)
+    -- The hood racks open (or folds) in ratcheting clicks, each one a clank and a jolt.
+    local clicks = ST.attack and math.clamp(math.floor((a - ARM.hood) / ARM.click) + 1, 0, 4)
+        or 4 - math.clamp(math.floor(a / 0.15) + 1, 0, 4)
+    if clicks ~= AT.hoodStep then
+        if AT.hoodStep and a < 3 then
+            one(SND.snap, 80, 80 + clicks * 12, 0.6)
+            AT.shake = math.max(AT.shake, 0.18)
+        end
+        AT.hoodStep = clicks
+    end
+    local target = clicks / 4
     if AT.flare ~= target then
-        AT.flare = AT.flare + math.clamp(target - AT.flare, -dt * 1.6, dt * 1.6)
+        AT.flare = AT.flare + math.clamp(target - AT.flare, -dt * 7, dt * 7)
         -- Folded, the hood lies back along the neck; flared, it stands out to the sides.
         local tuck = 62 * (1 - smooth(AT.flare))
         H.hoodL:setLocalAngles(hinged(Angle(0, tuck, 0)))
         H.hoodR:setLocalAngles(hinged(Angle(0, -tuck, 0)))
     end
-    local red = ST.attack
-    if red ~= CL.red then
-        CL.red = red
-        H.glow:setMesh(Model.meshes[red and "glowRed" or "glow"])
-        for _, g in ipairs(CL.segGlow) do g.h:setMesh(Model.meshes[(red and "segGlowRed" or "segGlow") .. g.size]) end
+    -- The furnace lights segment by segment, tail to head; the eyes go dark until it reaches them, then
+    -- ignite. Standing down, the head goes out first and the dark runs back to the tail.
+    local n = #CL.segGlow
+    for i, g in ipairs(CL.segGlow) do
+        local red = ST.attack and a >= ARM.vents + (1 - i / n) * ARM.ventSpan or not ST.attack and a < 0.1 + i / n * 0.5
+        if red ~= g.red then
+            g.red = red
+            g.h:setMesh(Model.meshes[(red and "segGlowRed" or "segGlow") .. g.size])
+        end
+    end
+    local headRed = ST.attack and a >= ARM.ignite
+    local dark = ST.attack and a >= 0.05 and a < ARM.ignite
+    if headRed ~= CL.red then
+        CL.red = headRed
+        H.glow:setMesh(Model.meshes[headRed and "glowRed" or "glow"])
+    end
+    if dark ~= CL.dark then
+        CL.dark = dark
+        H.glow:setNoDraw(dark or PW.eyes == false)
     end
 end
 
@@ -661,9 +692,64 @@ local function powerFX(now)
     end
 end
 
+-- Every stack and safety valve blows off at once.
+local function steamBlast(force, alpha)
+    if not FX.emitter then return end
+    FX.emitter:setPos(P.pos)
+    for _, top in ipairs(Model.stackTops) do
+        for _ = 1, 4 do puff(W(top), P.U * math.rand(160, 260) * force + Vector(math.rand(-30, 30), math.rand(-30, 30), 0), 7, 1.4, alpha) end
+    end
+    for _, kit in ipairs(CL.kits) do
+        local c, t, u = CL.cen[kit.k], CL.tan[kit.k], CL.ups[kit.k]
+        local v = Model.kitValve[kit.size]
+        if c and t and u and v then
+            local at = c + t * v.x + u:cross(t) * v.y + u * v.z
+            for _ = 1, 3 do puff(at, u * math.rand(140, 220) * force, 5, 1, alpha) end
+        end
+    end
+end
+
+-- The one-off beats of arming and standing down, each fired once as its moment passes. A beat more than half a
+-- second late (a late joiner, a hitch) is skipped rather than replayed.
+local ARM_BEATS = {
+    { t = 0, run = function()
+        one(SND.alarm, 90, 100, 0.55)
+        one(SND.snap, 90, 60, 0.9)
+        AT.shake = math.max(AT.shake, 0.35)
+    end },
+    { t = 0.3, run = function()
+        one(SND.vent, 95, 80, 1)
+        steamBlast(1, 170)
+    end },
+    { t = ARM.ignite, run = function()
+        one(SND.growl, 100, 62, 1)
+        one(SND.crack, 90, 70, 0.8)
+        AT.shake, AT.jawKick, AT.igniteT = 0.8, 34, timer.curtime()
+    end },
+    { t = ARM.ignite + 0.35, run = function() steamBlast(0.6, 110) end },
+}
+local STAND_BEATS = {
+    { t = 0, run = function()
+        one(SND.vent, 85, 120, 0.8)
+        one(SND.snap, 80, 70, 0.6)
+    end },
+    { t = 0.5, run = function() steamBlast(0.4, 90) end },
+}
+
+local function armBeats(now)
+    local beats = ST.attack and ARM_BEATS or STAND_BEATS
+    local a = now - AT.modeT
+    local i = AT.beat + 1
+    while beats[i] and a >= beats[i].t do
+        if a - beats[i].t < 0.5 then beats[i].run() end
+        AT.beat, i = i, i + 1
+    end
+end
+
 local function ambientFX(now, base)
     local frac = math.min(CL.speed / CFG.SPRINT, 1)
     powerFX(now)
+    armBeats(now)
     jetFX(now)
     if now >= AT.nextTongue and PW.eng > 0.5 and not ST.jet and now - AT.biteT > 1.2 then
         AT.tongueT, AT.nextTongue = now, now + math.rand(2.5, 6)
@@ -718,7 +804,9 @@ local function ambientFX(now, base)
         end
         if FX.light then
             FX.light:setColor(ST.attack and HUD.rage or HUD.lampCol)
-            FX.light:setBrightness(ST.attack and 1.6 + math.sin(now * 2.6) * 0.4 or 3)
+            -- Ignition flares the light, then it settles into the slow attack pulse.
+            local flash = math.max(1 - (now - AT.igniteT) / 0.6, 0) * 5
+            FX.light:setBrightness(ST.attack and 1.6 + math.sin(now * 2.6) * 0.4 + flash or 3)
             FX.light:setNoModel(ST.attack)
             FX.light:setPos(base + P.F * 240 + P.U * 10)
             FX.light:setDieTime(0.5)
@@ -828,7 +916,7 @@ hook.add("think", "sserp_frame", function()
     local interval = CL.riding and 0 or math.max(band, CL.gov)
     local busy = moved or CL.dirty or AT.coilW > 0.001 or AT.strikeW > 0.001 or now - AT.whipT < CFG.WHIP_TIME + 0.1 or now - AT.biteT < 1.2
         or now < (AT.rattleT or 0) or math.abs(CL.lift - CL.liftWant) > 0.3 or AT.flare ~= (ST.attack and 1 or 0)
-        or ST.attack or ST.jet or AT.jawKick > 0.5 or now - AT.tongueT < 0.8
+        or ST.attack or ST.jet or AT.jawKick > 0.5 or now - AT.tongueT < 0.8 or now - AT.modeT < CFG.ARM_TIME + 0.6
     if now - CL.animT >= interval and busy then
         local stepT = math.clamp(now - CL.animT, 0.001, 0.1)
         CL.animT, CL.dirty = now, false
@@ -923,12 +1011,18 @@ hook.add("calcview", "sserp_view", function(_, _, fov, znear, zfar)
     if not CL.riding or not player():inVehicle() or not hasPermission("render.calcview") then return end
     local dt = math.max(timer.frametime(), 0.001)
     camFollow(dt)
-    local p = math.rad(Cam.pitch)
-    local dir = Cam.fwd * math.cos(p) - Cam.up * math.sin(p)
-    local viewUp = Cam.up * math.cos(p) + Cam.fwd * math.sin(p)
+    -- Arming, the camera swings out to a low three-quarter angle on the head, then settles back by the end.
+    local now = timer.curtime()
+    local a = now - AT.modeT
+    local cine = ST.attack and smooth(a / 0.6) * (1 - smooth((a - CFG.ARM_TIME + 0.4) / 0.8)) or 0
+    local p = math.rad(Cam.pitch - 14 * cine)
+    local yaw = math.rad(38 * cine)
+    local fwd = (Cam.fwd * math.cos(yaw) + Cam.up:cross(Cam.fwd) * math.sin(yaw)):getNormalized()
+    local dir = fwd * math.cos(p) - Cam.up * math.sin(p)
+    local viewUp = Cam.up * math.cos(p) + fwd * math.sin(p)
     Cam.pivot = Cam.pivot + (P.pos - Cam.pivot) * math.min(dt * 18, 1)
-    local pivot = Cam.pivot + Cam.up * 70
-    local want = pivot - dir * Cam.dist
+    local pivot = Cam.pivot + Cam.up * (70 - 30 * cine) + P.F * (60 * cine)
+    local want = pivot - dir * (Cam.dist + 80 * cine)
     local tr = trace.hull(pivot, want, Vector(-6, -6, -6), Vector(6, 6, 6), CL.camFilter, MASK.SOLID_BRUSHONLY)
     local origin = tr.Hit and tr.HitPos + tr.HitNormal * 4 or want
     -- The unshaken camera ray is what the attacks aim along.
@@ -937,10 +1031,12 @@ hook.add("calcview", "sserp_view", function(_, _, fov, znear, zfar)
     if AT.shake > 0.01 then
         origin = origin + Vector(math.rand(-1, 1), math.rand(-1, 1), math.rand(-1, 1)) * (AT.shake * 9)
     end
-    local now = timer.curtime()
     local kick = (ST.sprint and CL.speed > CFG.WALK and 8 or 0) + (ST.attack and 4 or 0) + (ST.jet and 6 or 0)
     local since = now - AT.biteHitT
     if since >= 0 and since < 0.5 then kick = kick + 14 * (1 - since / 0.5) end
+    -- Ignition punches the view in.
+    since = now - AT.igniteT
+    if since >= 0 and since < 0.5 then kick = kick - 12 * (1 - since / 0.5) end
     CL.fovKick = CL.fovKick + (kick - CL.fovKick) * math.min(dt * 5, 1)
     return { origin = origin, angles = dir:getAngleEx(viewUp), fov = fov + CL.fovKick, znear = znear, zfar = zfar, drawviewer = true }
 end)
@@ -1062,7 +1158,9 @@ hook.add("drawhud", "sserp_gauges", function()
         brassPlate(cx - 150, 18, 300, 52)
         render.setColor(HUD.rage)
         render.setFont(HUD.big)
-        render.drawSimpleText(cx, 44, now - AT.modeT < CFG.ARM_TIME and "ARMING" or (ST.coil and "CRUSHING" or "ATTACK MODE"),
+        local a = now - AT.modeT
+        local stage = a < ARM.hood and "VENTING" or a < ARM.ignite and "RAISING HOOD" or a < CFG.ARM_TIME and "IGNITION"
+        render.drawSimpleText(cx, 44, stage or (ST.coil and "CRUSHING" or "ATTACK MODE"),
             TEXT_ALIGN.CENTER, TEXT_ALIGN.CENTER)
         -- Reticle at screen centre: where the bite and the spit go.
         local sx, sy = w / 2, h / 2
