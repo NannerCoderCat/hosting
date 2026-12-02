@@ -545,12 +545,11 @@ end
 
 ---------------------------------------------------------------- build
 
-local function holo(meshName, mat, bound, parent, lp, la)
+local function holo(meshName, mat, parent, lp, la)
     if not hologram.canSpawn() then error("hologram limit reached") end
     local h = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
     h:setMesh(Model.meshes[meshName])
     h:setMeshMaterial(mat)
-    h:setRenderBounds(Vector(-bound), Vector(bound))
     if parent then
         h:setParent(parent)
         h:setLocalPos(lp or Vector())
@@ -560,11 +559,11 @@ local function holo(meshName, mat, bound, parent, lp, la)
 end
 
 -- A head part and, when it has brass, its chrome child riding at the same place.
-local function headPart(name, bound, lp)
+local function headPart(name, lp)
     local H = CL.holo
-    local h = holo(name, Model.matLit, bound, H.root, lp)
+    local h = holo(name, Model.matLit, H.root, lp)
     if Model.meshes[name .. "Brass"] then
-        local c = holo(name .. "Brass", Model.matChrome, bound, h, Vector(), Angle())
+        local c = holo(name .. "Brass", Model.matChrome, h, Vector(), Angle())
         H[name .. "Brass"] = c
     end
     H[name] = h
@@ -577,28 +576,28 @@ local function buildAll()
     if not hologram.canSpawn() then error("hologram limit reached") end
     H.root = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
     H.root:setNoDraw(true)
-    headPart("head", 130)
-    headPart("cab", 80)
-    headPart("jaw", 110, Model.jawHinge)
-    headPart("hoodL", 130, Model.hoodHinge[1])
-    headPart("hoodR", 130, Model.hoodHinge[2])
-    H.glow = holo("glow", Model.matGlow, 100, H.root)
-    H.tongue = holo("tongue", Model.matLit, 130, H.root, Model.tongue)
+    headPart("head")
+    headPart("cab")
+    headPart("jaw", Model.jawHinge)
+    headPart("hoodL", Model.hoodHinge[1])
+    headPart("hoodR", Model.hoodHinge[2])
+    H.glow = holo("glow", Model.matGlow, H.root)
+    H.tongue = holo("tongue", Model.matLit, H.root, Model.tongue)
     coroutine.yield()
     for k = 1, COUNT do
         local size = Model.segSize(k)
-        CL.segs[k] = holo("seg" .. size, Model.matLit, 60)
+        CL.segs[k] = holo("seg" .. size, Model.matLit)
         -- Every other segment carries the furnace light in its vents.
         if k % 2 == 1 then
-            CL.segGlow[#CL.segGlow + 1] = { h = holo("segGlow" .. size, Model.matGlow, 60, CL.segs[k], Vector(), Angle()), size = size }
+            CL.segGlow[#CL.segGlow + 1] = { h = holo("segGlow" .. size, Model.matGlow, CL.segs[k], Vector(), Angle()), size = size }
         end
         if k % 4 == 2 then
-            holo("kit" .. size, Model.matLit, 60, CL.segs[k], Vector(), Angle())
+            holo("kit" .. size, Model.matLit, CL.segs[k], Vector(), Angle())
             CL.kits[#CL.kits + 1] = { k = k, size = size }
         end
         if k % 6 == 0 then coroutine.yield() end
     end
-    CL.segs[COUNT + 1] = holo("tail", Model.matLit, 130)
+    CL.segs[COUNT + 1] = holo("tail", Model.matLit)
     setupFX()
     AT.flare = -1
     CL.ready = true
