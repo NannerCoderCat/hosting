@@ -1681,7 +1681,7 @@ end
 
 ---------------------------------------------------------------- build
 
-local function holo(meshName, mat, bound, parent, lp, la)
+local function holo(meshName, mat, parent, lp, la)
     if not hologram.canSpawn() then error("hologram limit reached") end
     local h = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
     local brass = Model.meshes[meshName .. "Brass"]
@@ -1693,7 +1693,6 @@ local function holo(meshName, mat, bound, parent, lp, la)
         h:setMeshMaterial(Model.matChrome)
         brass = nil
     end
-    h:setRenderBounds(Vector(-bound), Vector(bound))
     if parent then
         h:setParent(parent)
         h:setLocalPos(lp)
@@ -1704,7 +1703,6 @@ local function holo(meshName, mat, bound, parent, lp, la)
         local c = hologram.create(h:getPos(), h:getAngles(), CUBE)
         c:setMesh(brass)
         c:setMeshMaterial(Model.matChrome)
-        c:setRenderBounds(Vector(-bound), Vector(bound))
         c:setParent(h)
         c:setLocalPos(Vector())
         c:setLocalAngles(Angle())
@@ -1719,48 +1717,47 @@ local function buildAll()
     if not hologram.canSpawn() then error("hologram limit reached") end
     H.root = hologram.create(chip():getPos(), chip():getAngles(), CUBE)
     H.root:setNoDraw(true)
-    H.body = holo("body", Model.matLit, 180, H.root, Vector())
-    H.cab = holo("cab", Model.matLit, 120, H.root, Vector())
-    H.glow = holo("glow", Model.matGlow, 180, H.root, Vector())
-    H.lamps = holo("lamps", Model.matGlow, 180, H.root, Vector())
+    H.body = holo("body", Model.matLit, H.root, Vector())
+    H.cab = holo("cab", Model.matLit, H.root, Vector())
+    H.glow = holo("glow", Model.matGlow, H.root, Vector())
+    H.lamps = holo("lamps", Model.matGlow, H.root, Vector())
     hide(H.lamps, not (ST.lamps or ST.attack))
-    H.boiler = holo("boiler", Model.matLit, 230, H.root, Model.waist)
-    H.fire = holo("fire", Model.matGlow, 230, H.boiler, Vector(), Angle())
-    -- Its bounds are measured from the boiler's origin, and the door sits at the far end of the boiler.
-    H.hatch = holo("hatch", Model.matLit, 230, H.boiler, Vector(), Angle())
-    H.jaw1 = holo("jaw1", Model.matLit, 60, H.root, Model.jawPos[1])
-    H.jaw2 = holo("jaw2", Model.matLit, 60, H.root, Model.jawPos[2])
+    H.boiler = holo("boiler", Model.matLit, H.root, Model.waist)
+    H.fire = holo("fire", Model.matGlow, H.boiler, Vector(), Angle())
+    H.hatch = holo("hatch", Model.matLit, H.boiler, Vector(), Angle())
+    H.jaw1 = holo("jaw1", Model.matLit, H.root, Model.jawPos[1])
+    H.jaw2 = holo("jaw2", Model.matLit, H.root, Model.jawPos[2])
     CL.teeth = {
-        holo("jaw1Teeth", Model.matLit, 60, H.jaw1, STOW.teeth[1], Angle()),
-        holo("jaw2Teeth", Model.matLit, 60, H.jaw2, STOW.teeth[2], Angle()),
+        holo("jaw1Teeth", Model.matLit, H.jaw1, STOW.teeth[1], Angle()),
+        holo("jaw2Teeth", Model.matLit, H.jaw2, STOW.teeth[2], Angle()),
     }
     for _, h in ipairs(CL.teeth) do hide(h, true) end
     coroutine.yield()
-    for i = 1, 2 do CL.gears[i] = holo("gear", Model.matLit, 40, H.root, Model.gearPos[i]) end
+    for i = 1, 2 do CL.gears[i] = holo("gear", Model.matLit, H.root, Model.gearPos[i]) end
     CL.pinions = {}
-    for i = 1, 2 do CL.pinions[i] = holo("pinion", Model.matLit, 20, H.root, Model.pinionPos[i]) end
+    for i = 1, 2 do CL.pinions[i] = holo("pinion", Model.matLit, H.root, Model.pinionPos[i]) end
     CL.mech = {}
     for i = 1, 2 do
         CL.mech[i] = {
-            rod = holo("conrod", Model.matLit, 60, H.root, Vector()),
-            prod = holo("prod", Model.matLit, 45, H.root, Vector(), YL:getAngleEx(YL:cross(XL))),
+            rod = holo("conrod", Model.matLit, H.root, Vector()),
+            prod = holo("prod", Model.matLit, H.root, Vector(), YL:getAngleEx(YL:cross(XL))),
         }
     end
-    H.gov = holo("gov", Model.matLit, 40, H.root, Model.govPos, Angle())
-    H.cannon = holo("cannon", Model.matLit, 130)
+    H.gov = holo("gov", Model.matLit, H.root, Model.govPos, Angle())
+    H.cannon = holo("cannon", Model.matLit)
     hide(H.cannon, true)
-    H.yoke = holo("cannonYoke", Model.matLit, 40)
+    H.yoke = holo("cannonYoke", Model.matLit)
     hide(H.yoke, true)
     posePistons()
     local pos, F, R, U = P.pos, P.F, P.R, P.U
     for _, leg in ipairs(LEGS) do
         leg.h = {
-            coxa = holo("coxa", Model.matLit, 60), femur = holo("femur", Model.matLit, 150),
-            tibia = holo("tibia", Model.matLit, 190), sleeve = holo("sleeve", Model.matLit, 50),
-            stage = holo("stage", Model.matLit, 30), rod = holo("rod", Model.matLit, 50),
+            coxa = holo("coxa", Model.matLit), femur = holo("femur", Model.matLit),
+            tibia = holo("tibia", Model.matLit), sleeve = holo("sleeve", Model.matLit),
+            stage = holo("stage", Model.matLit), rod = holo("rod", Model.matLit),
         }
-        leg.h.spikes = holo("femurBlades", Model.matLit, 150, leg.h.femur, STOW.spikes, Angle())
-        leg.h.blades = holo("tibiaBlades", Model.matLit, 190, leg.h.tibia, STOW.blades, Angle())
+        leg.h.spikes = holo("femurBlades", Model.matLit, leg.h.femur, STOW.spikes, Angle())
+        leg.h.blades = holo("tibiaBlades", Model.matLit, leg.h.tibia, STOW.blades, Angle())
         hide(leg.h.spikes, true)
         hide(leg.h.blades, true)
         leg.foot = plantTarget(leg, pos, F, R, U, Vector())
