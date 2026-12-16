@@ -48,6 +48,162 @@
 -- movement stays horizontal. Test walls behind the seat, teleport, exit,
 -- passenger input, rapid seat swaps, missing permissions and stale packets.
 
+--[[
+AI IMPLEMENTATION WORKSHEET
+
+Deliver one working seat-to-motion loop. Copy this module unchanged into the
+mech project. Put the adapter below in the shared main chip, after the server
+creates the seat and chassis. Merge the indicated branches into the mech's
+existing hooks when it already owns those hooks. Use its existing physics
+tick as the only writer of position, heading and velocity.
+
+Bind these names before integrating:
+  pilotSeat     Real server vehicle entity that the pilot enters.
+  chassis       Networked server entity moving with the mech. Its local +X
+                must face the nose. For a sideways model, use a logical body
+                frame for forward and convert its yaw to model yaw on output.
+  manualOK()    True while the pilot has control (example default: true).
+  grounded()    True while the mech uses its ground solver.
+Both functions are server-side integration points. The client learns its
+seat and chassis from the server. The example below supports one pilot.
+To add a passenger seat, use the same assignment/revocation and HUD hookup
+with role 2; keep the server driver callback restricted to the pilot seat.
+
+MAIN CHIP ADAPTER (copy the code between BEGIN and END)
+BEGIN
+local Controls = require("ai/mech_orbit_controls.txt")
+if SERVER then
+    local pilot
+    local function driver()
+        if manualOK() and isValid(pilotSeat) and isValid(pilot)
+            and pilotSeat:getDriver() == pilot then return pilot end
+    end
+    Controls.server(driver)
+    local function announce(p, seated)
+        net.start("mech_seat_assignment")
+        net.writeUInt(seated and 1 or 0, 2)
+        if seated then
+            net.writeEntity(pilotSeat)
+            net.writeEntity(chassis)
+        end
+        net.send(p)
+    end
+    local function syncSeat()
+        local current = isValid(pilotSeat) and pilotSeat:getDriver() or nil
+        if not isValid(current) then current = nil end
+        if current == pilot then return end
+        local old = pilot
+        pilot = current
+        Controls.reset()
+        if isValid(old) then
+            announce(old, false)
+            pcall(enableHud, old, false)
+        end
+        if current then
+            local ok = pcall(enableHud, current, true)
+            if not ok then print("Pilot HUD activation failed. Check seat ownership.") end
+            announce(current, true)
+        end
+    end
+    -- Call syncSeat() first in your existing server tick, even while parked.
+    -- Polling here also handles initialization while seated and seat removal.
+    -- The reconnect request carries no identity, aim or role.
+    local replyAt = 0
+    net.receive("mech_seat_query", function(bits, p)
+        if bits ~= 0 or p ~= pilot or not isValid(pilotSeat)
+            or pilotSeat:getDriver() ~= p or timer.curtime() < replyAt then return end
+        replyAt = timer.curtime() + 0.5
+        announce(p, true)
+    end)
+    hook.add("removed","mech_control_cleanup",function()
+        if isValid(pilot) then pcall(enableHud,pilot,false) end
+    end)
+    -- If the mech already has a movement tick, merge this body into it.
+    -- Implement applyGroundCommand in the mech, using steps 2 and 3 below.
+    local last = timer.curtime()
+    hook.add("think","mech_control_tick",function()
+        local now = timer.curtime()
+        if now-last < 1/30 then return end
+        local dt = math.min(now-last,0.05)
+        last = now
+        syncSeat()
+        if not isValid(chassis) or not grounded() or not manualOK() then return end
+        local dir,speed,aim = Controls.step(driver(),chassis:getForward(),dt)
+        applyGroundCommand(dir,speed,aim,dt)
+    end)
+else
+    local role, seat, body = 0, nil, nil
+    net.receive("mech_seat_assignment", function()
+        role = net.readUInt(2)
+        seat, body = nil, nil
+        if role ~= 0 then seat, body = net.readEntity(), net.readEntity() end
+    end)
+    local function activeRole()
+        if role ~= 0 and isValid(body) and isValid(seat)
+            and player():getVehicle() == seat and render.isHUDActive() then return role end
+        return 0
+    end
+    Controls.client(activeRole, function() return body:getPos(),body:getAngles().y end)
+    local nextQuery = 0
+    hook.add("think","mech_seat_sync",function()
+        if not player():inVehicle() then role,seat,body = 0,nil,nil return end
+        if activeRole() == 0 and render.isHUDActive() and timer.curtime() >= nextQuery then
+            nextQuery = timer.curtime()+1
+            net.start("mech_seat_query")
+            net.send()
+        end
+    end)
+end
+END
+
+Implement the movement tick:
+1. Run syncSeat() even if no movement keys are down. Compute elapsed seconds
+   using timer.curtime(). At 30 Hz a normal dt is approximately 0.0333.
+   Clamp dt to 0..0.05 for BOTH the controller and the movement solver.
+2. Call step once per simulation step. Feed dir * speed as desired velocity
+   to the existing locomotion system. For a kinematic walker, sweep its hull
+   from currentPos to currentPos + dir * speed * dt, resolve blocking hits,
+   then find supporting ground at the resolved position. For a physics mech,
+   pass velocity and heading targets to its force/torque controller. Apply
+   dt once when converting velocity to displacement. Keep airborne collision
+   and suspension in the mech simulation. Clear stored control state when
+   handing over to AI or a new pilot to prevent stale aim or walk mode.
+3. To align to a slope with unit ground normal n, project dir onto the
+   ground plane: tangent = dir - n * dir:dot(n). Normalize if nonzero.
+   Use tangent and n as the body frame. For the head compute left as
+   n:cross(tangent), and use that frame with the yaw/pitch formula above.
+4. The client sends three world-direction floats at most 20 times/s.
+   The server accepts 96 bits only from driver(), normalizes the vector,
+   and falls back to chassis forward after 0.4 s without a fresh sample.
+   Aim selects a direction; any hit or interaction is resolved server-side.
+   The Alt toggle is a reliable one-bit press; WASD, Shift and Ctrl are
+   sampled on the server. Key priority is Ctrl, Shift, toggled walk, trot.
+5. Defaults are degrees for camera angles, radians/s for chassis turn rate,
+   and Source units/s for speed. Mouse gain is 0.03 degrees per input count.
+   Orbit starts 420 units back and 60 up. Adjust the pivot height and zoom
+   limits to the finished mech's dimensions. Wheel steps are 30 units.
+   Never multiply mouse deltas by frame time. The camera hull uses world
+   brushes; include dynamic obstacles only if your design requires them.
+
+Acceptance test with a pilot and a second client:
+- Face east (+X) on level ground and look north (+Y). W should turn toward
+  +Y; D should turn toward +X. Holding W+D should converge on a diagonal
+  with the same top speed as W. S alone backs up at 120 while facing north.
+- Tap Alt, release it, then hold W: speed approaches 140. Hold Shift:
+  speed approaches 1450. Release Shift: return to 140. Tap Alt again:
+  return to 330. Ctrl selects 170. Speeds ramp over multiple ticks.
+- Walk the camera against a wall, orbit above a slope, and teleport the
+  chassis over 500 units. Check for wall clipping, horizon roll and lagging
+  pivot. If controls reverse on slopes, inspect the body axes and cross
+  product order. If orbit works but steering ignores it, inspect driver(),
+  the 96-bit packet and the freshness timestamp.
+- Leave the seat while holding W. Enter another vehicle, then return. The
+  default view should resume immediately on exit and a new mount should
+  initialize yaw from the mech. Join as a second player while occupied and
+  verify only the pilot can steer. Recompile while seated and verify HUD
+  enrollment and the seat query recover the camera. Test on a live server.
+]]
+
 local M = {}
 local up = Vector(0,0,1)
 local function flat(v, fallback)
