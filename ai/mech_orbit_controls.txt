@@ -1,0 +1,164 @@
+--@name Mech orbit and pilot controls
+--@shared
+-- AI generated. Include this module from a shared StarfallEx main chip.
+-- It supplies the camera, aim transport and steering math. The mech supplies
+-- its seat, authoritative pilot identity, chassis transform and locomotion.
+--
+-- INTEGRATION
+-- 1. Save as ai/mech_orbit_controls.txt. Put this in the main directive block:
+--    Write two hyphens followed by @include ai/mech_orbit_controls.txt.
+--    Add render.calcview and input to the main chip's permissions. If using
+--    the optional Alt toggle, the client must have keyboard input permission.
+-- 2. Both realms: local Controls = require("ai/mech_orbit_controls.txt")
+-- 3. SERVER: during PlayerEnteredVehicle(ply, vehicle), compare vehicle with
+--    the actual driver seat. Set your driver variable, call Controls.reset(),
+--    enableHud(ply,true), and send that client its pilot role and seat entity.
+--    In PlayerLeaveVehicle and PlayerDisconnected clear that identity and
+--    reset. Disable the former pilot's HUD while the player is still valid.
+--    Enroll passengers separately if desired. Give them only the camera.
+--    Re-send the current role/seat on client initialization if already aboard.
+-- 4. SERVER: call Controls.server(function() return driver end) once.
+--    From your existing simulation tick (30 Hz recommended), call
+--      local dir, speed, aim = Controls.step(driver, chassisForward, dt)
+--    dir is the requested horizontal body heading; speed is signed units/s.
+--    Feed dir * speed * dt to your ground collision/step solver. Orient the
+--    chassis along dir projected onto the supporting surface. Suspend this
+--    ground controller during ballistic motion, AI possession or a stun.
+--    Supply a driver callback returning nil when manual control is suspended.
+--    Use the full 3D aim for a server trace from the mech's eye or muzzle.
+--    To pose a head, yaw = deg(atan2(aim:dot(left), aim:dot(forward))),
+--    pitch up = deg(asin(clamp(aim:dot(up),-1,1))). Use orthonormal body axes
+--    and clamp to joint limits (e.g. +/-70 yaw and +/-40 pitch). Convert
+--    pitch-up to the model's joint sign. The camera ray and muzzle ray are
+--    parallel; close-range convergence needs a separate server target trace.
+-- 5. CLIENT: call Controls.client(role, anchor) once, passing functions.
+--    role() returns 0 offboard, 1 pilot, 2 passenger. Return a riding role
+--    only while HUD-connected AND player():getVehicle() equals the assigned
+--    seat. Track hudconnected/huddisconnected for player() and clear the role
+--    on exit/removal. anchor() returns chassis world position and yaw degrees,
+--    e.g. return chassis:getPos(), chassis:getAngles().y. Use a replicated
+--    chassis valid on this client. World Z is up. Orbit never inherits roll.
+-- 6. Use one instance per chip. Prefixes below reserve its hook/net names.
+--    Camera cosmetics (shake, FOV, reticle), physics and rigging are external.
+--
+-- CHECKS: Rotate the view while stopped: chassis stays put and head tracks.
+-- W turns toward camera heading; A/D turn and travel left/right. S alone
+-- reverses while facing camera heading. S+A or S+D turns into that diagonal.
+-- Opposing keys cancel. Diagonals have unit length. Look straight up/down:
+-- movement stays horizontal. Test walls behind the seat, teleport, exit,
+-- passenger input, rapid seat swaps, missing permissions and stale packets.
+
+local M = {}
+local up = Vector(0,0,1)
+local function flat(v, fallback)
+    local f = Vector(v.x,v.y,0)
+    return f:getLengthSqr() > 0.0001 and f:getNormalized() or fallback
+end
+
+if SERVER then
+    local aim, stamp, speed, spin, walk
+    function M.reset()
+        aim, stamp, speed, spin, walk = nil, 0, 0, 0, false
+    end
+    M.reset()
+    function M.server(driver)
+        net.receive("mech_orbit_aim", function(bits, ply)
+            if bits ~= 96 or ply ~= driver() then return end
+            local x,y,z = net.readFloat(),net.readFloat(),net.readFloat()
+            local n = x*x+y*y+z*z
+            if not (n >= 0.25 and n <= 4) then return end
+            aim, stamp = Vector(x,y,z)/math.sqrt(n), timer.curtime()
+        end)
+        net.receive("mech_orbit_walk", function(bits, ply)
+            if bits == 1 and ply == driver() and net.readBool() then walk = not walk end
+        end)
+    end
+    function M.step(ply, forward, dt)
+        dt = math.clamp(dt,0,0.05)
+        local f = flat(forward,Vector(1,0,0))
+        local a = aim and timer.curtime()-stamp <= 0.4 and aim or forward
+        local h = flat(a,f)
+        local left = up:cross(f)
+        local goal, target = 0,nil
+        if isValid(ply) then
+            local function key(k) return ply:keyDown(k) and 1 or 0 end
+            local x = key(IN_KEY.FORWARD)-key(IN_KEY.BACK)
+            local y = key(IN_KEY.MOVERIGHT)-key(IN_KEY.MOVELEFT)
+            if x < 0 and y == 0 then
+                goal,target = -120,h
+            elseif x ~= 0 or y ~= 0 then
+                target = (h*x+h:cross(up)*y):getNormalized()
+                local top = ply:keyDown(IN_KEY.DUCK) and 170 or ply:keyDown(IN_KEY.SPEED) and 1450 or walk and 140 or 330
+                goal = top*math.clamp((f:dot(target)-0.2)/0.6,0,1)
+            end
+        end
+        local rate = math.rad(200)*(1-0.45*math.min(math.abs(speed)/1450,1))
+        local turn = target and math.clamp(6*math.atan2(target:dot(left),target:dot(f)),-rate,rate) or 0
+        spin = spin+(turn-spin)*math.min(dt*10,1)
+        speed = speed+(goal-speed)*(1-math.exp(-dt*(math.abs(goal)>math.abs(speed) and 3 or 5)))
+        return f*math.cos(spin*dt)+left*math.sin(spin*dt), speed, a
+    end
+else
+    function M.client(role, anchor)
+        local yaw,pitch,dist,pivot,dir,filter
+        local riding,alt,lastRole,nextAim,checkAt,allowed = false,false,0,0,0,false
+        local mins,maxs = Vector(-6,-6,-6),Vector(6,6,6)
+        local offset = Vector(0,0,60)
+        local function altDown()
+            return hasPermission("input") and (input.isKeyDown(KEY.LALT) or input.isKeyDown(KEY.RALT))
+        end
+        dist = 420
+        hook.add("think","mech_orbit_input",function()
+            local r = role()
+            local active = (r == 1 or r == 2) and player():inVehicle()
+            if active and (not riding or r ~= lastRole) then
+                local p,y = anchor()
+                yaw,pitch,pivot,dir = y,12,p+offset,nil
+                filter = {chip(),player(),player():getVehicle()}
+                alt = altDown()
+            end
+            riding,lastRole = active,r
+            if not active then dir = nil return end
+            local now = timer.curtime()
+            if now >= checkAt then allowed,checkAt = hasPermission("render.calcview"),now+1 end
+            if r ~= 1 then return end
+            local pressed = altDown()
+            if pressed and not alt then
+                net.start("mech_orbit_walk")
+                net.writeBool(true)
+                net.send()
+            end
+            alt = pressed
+            if allowed and dir and now >= nextAim then
+                nextAim = now+0.05
+                net.start("mech_orbit_aim")
+                net.writeFloat(dir.x)
+                net.writeFloat(dir.y)
+                net.writeFloat(dir.z)
+                net.send(nil,true)
+            end
+        end)
+        hook.add("mousemoved","mech_orbit_mouse",function(x,y)
+            if not riding or not allowed then return end
+            yaw,pitch = (yaw-x*0.03)%360,math.clamp(pitch+y*0.03,-80,80)
+            return true
+        end)
+        hook.add("mouseWheeled","mech_orbit_zoom",function(d)
+            if riding and allowed then dist = math.clamp(dist-d*30,220,800) end
+        end)
+        hook.add("calcview","mech_orbit_view",function(_,_,fov,znear,zfar)
+            if not riding or not allowed or not player():inVehicle() then return end
+            local p = anchor()
+            local at = p+offset
+            local gap = at-pivot
+            pivot = gap:getLengthSqr()>250000 and at or pivot+gap*math.min(timer.frametime()*14,1)
+            local ang = Angle(pitch,yaw,0)
+            dir = ang:getForward()
+            local want = pivot-dir*dist
+            local tr = trace.hull(pivot,want,mins,maxs,filter,MASK.SOLID_BRUSHONLY)
+            local origin = tr.StartSolid and pivot or tr.Hit and tr.HitPos+tr.HitNormal*4 or want
+            return {origin=origin,angles=ang,fov=fov,znear=znear,zfar=zfar,drawviewer=true}
+        end)
+    end
+end
+return M
