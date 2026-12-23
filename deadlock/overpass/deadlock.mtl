@@ -23,10 +23,45 @@ Kd 1 1 1
 illum 1
 map_Kd interstate.png
 
+newmtl piers
+Kd 1 1 1
+illum 1
+map_Kd piers.png
+
 newmtl bridge
 Kd 1 1 1
 illum 1
 map_Kd bridge.png
+
+newmtl bypass
+Kd 1 1 1
+illum 1
+map_Kd bypass.png
+
+newmtl barriers
+Kd 1 1 1
+illum 1
+map_Kd barriers.png
+
+newmtl apron
+Kd 1 1 1
+illum 1
+map_Kd apron.png
+
+newmtl stairs
+Kd 1 1 1
+illum 1
+map_Kd stairs.png
+
+newmtl freight
+Kd 1 1 1
+illum 1
+map_Kd freight.png
+
+newmtl works
+Kd 1 1 1
+illum 1
+map_Kd works.png
 
 newmtl signs
 Kd 1 1 1
