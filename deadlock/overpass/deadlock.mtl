@@ -1,0 +1,64 @@
+newmtl tanker
+Kd 1 1 1
+illum 1
+map_Kd tanker.png
+
+newmtl wrecks_west
+Kd 1 1 1
+illum 1
+map_Kd wrecks_west.png
+
+newmtl wrecks_east
+Kd 1 1 1
+illum 1
+map_Kd wrecks_east.png
+
+newmtl wrecks_center
+Kd 1 1 1
+illum 1
+map_Kd wrecks_center.png
+
+newmtl interstate
+Kd 1 1 1
+illum 1
+map_Kd interstate.png
+
+newmtl bridge
+Kd 1 1 1
+illum 1
+map_Kd bridge.png
+
+newmtl signs
+Kd 1 1 1
+illum 1
+map_Kd signs.png
+
+newmtl checkpoint
+Kd 1 1 1
+illum 1
+map_Kd checkpoint.png
+
+newmtl shore
+Kd 1 1 1
+illum 1
+map_Kd shore.png
+
+newmtl ruins
+Kd 1 1 1
+illum 1
+map_Kd ruins.png
+
+newmtl trees
+Kd 1 1 1
+illum 1
+map_Kd trees.png
+
+newmtl foliage
+Kd 1 1 1
+illum 1
+map_Kd wild.png
+
+newmtl skyline
+Kd 1 1 1
+illum 1
+map_Kd wild.png
