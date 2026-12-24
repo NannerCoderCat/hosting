@@ -102,3 +102,8 @@ newmtl station
 Kd 1 1 1
 illum 1
 map_Kd station.png
+
+newmtl tanks
+Kd 1 1 1
+illum 1
+map_Kd station.png
