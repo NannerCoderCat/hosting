@@ -96,7 +96,7 @@ map_Kd wild.png
 newmtl skyline
 Kd 1 1 1
 illum 1
-map_Kd wild.png
+map_Kd skyline.png
 
 newmtl station
 Kd 1 1 1
@@ -107,3 +107,8 @@ newmtl tanks
 Kd 1 1 1
 illum 1
 map_Kd station.png
+
+newmtl finish
+Kd 1 1 1
+illum 1
+map_Kd finish.png
