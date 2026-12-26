@@ -1,0 +1,55 @@
+newmtl fir0
+Kd 1 1 1
+illum 1
+map_Kd fir0.jpg
+newmtl fir1
+Kd 1 1 1
+illum 1
+map_Kd fir1.jpg
+newmtl plain
+Kd 1 1 1
+illum 1
+newmtl prints
+Kd 1 1 1
+illum 1
+map_Kd prints.jpg
+newmtl ridge
+Kd 1 1 1
+illum 1
+map_Kd ridge.jpg
+newmtl room1
+Kd 1 1 1
+illum 1
+map_Kd room1.jpg
+newmtl room2
+Kd 1 1 1
+illum 1
+map_Kd room2.jpg
+newmtl room3
+Kd 1 1 1
+illum 1
+map_Kd room3.jpg
+newmtl room4
+Kd 1 1 1
+illum 1
+map_Kd room4.jpg
+newmtl slate
+Kd 1 1 1
+illum 1
+map_Kd slate.jpg
+newmtl snowfield
+Kd 1 1 1
+illum 1
+newmtl sprig
+Kd 1 1 1
+illum 1
+map_Kd sprig.png
+map_d -imfchan m sprig.png
+newmtl suede
+Kd 1 1 1
+illum 1
+map_Kd suede.jpg
+newmtl weave
+Kd 1 1 1
+illum 1
+map_Kd weave.jpg
