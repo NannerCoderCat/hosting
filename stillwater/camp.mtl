@@ -1,0 +1,24 @@
+newmtl field
+Kd 1 1 1
+map_Kd field.jpg
+
+newmtl timber
+Kd 1 1 1
+map_Kd timber.jpg
+
+newmtl metal
+Kd 1 1 1
+map_Kd metal.jpg
+
+newmtl kitchen
+Kd 1 1 1
+map_Kd kitchen.jpg
+
+newmtl fly
+Kd 1 1 1
+map_Kd fly.jpg
+
+newmtl hammock
+Kd 1 1 1
+map_Kd hammock.jpg
+
