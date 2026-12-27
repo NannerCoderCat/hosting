@@ -46,3 +46,15 @@ newmtl decals
 Kd 1 1 1
 map_Kd decals.jpg
 
+newmtl fresh
+Kd 1 1 1
+map_Kd fresh.jpg
+
+newmtl seared
+Kd 1 1 1
+map_Kd seared.jpg
+
+newmtl garnish
+Kd 1 1 1
+map_Kd garnish.jpg
+
