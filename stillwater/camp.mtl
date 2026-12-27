@@ -30,3 +30,19 @@ newmtl granite
 Kd 1 1 1
 map_Kd granite.jpg
 
+newmtl galley
+Kd 1 1 1
+map_Kd galley.jpg
+
+newmtl larder
+Kd 1 1 1
+map_Kd larder.jpg
+
+newmtl outfit
+Kd 1 1 1
+map_Kd outfit.jpg
+
+newmtl decals
+Kd 1 1 1
+map_Kd decals.jpg
+
