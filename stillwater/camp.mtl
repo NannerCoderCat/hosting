@@ -22,3 +22,11 @@ newmtl hammock
 Kd 1 1 1
 map_Kd hammock.jpg
 
+newmtl bark
+Kd 1 1 1
+map_Kd bark.jpg
+
+newmtl granite
+Kd 1 1 1
+map_Kd granite.jpg
+
