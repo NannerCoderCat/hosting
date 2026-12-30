@@ -1,0 +1,41 @@
+[1] = {
+	["children"] = {
+		[1] = {
+			["children"] = {
+				[1] = {
+					["children"] = {
+					},
+					["self"] = {
+						["ClassName"] = "event",
+						["Name"] = "Standing idle only",
+						["UniqueID"] = "57ed9a56dc8b8a8fc086f0b0d608ec748f848291ca1da3c1e9d2e18abeffffa2",
+						["Event"] = "sequence_name",
+						["Operator"] = "equal",
+						["Arguments"] = "idle_all_01",
+						["Invert"] = true,
+						["RootOwner"] = true,
+					},
+				},
+			},
+			["self"] = {
+				["ClassName"] = "custom_animation",
+				["Name"] = "Left paw on hip",
+				["UniqueID"] = "09a180594a1c1e1e80ae35fb240383fbb7a5375e023dd06afa9efea862e18479",
+				["AnimationType"] = "posture",
+				["Interpolation"] = "linear",
+				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.32,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RU\":4.574,\"RR\":-5.861,\"RF\":-1.25,\"MR\":-1.6,\"MU\":0.52},\"ValveBiped.Bip01_L_Thigh\":{\"RU\":16.068,\"RR\":4.988,\"RF\":-0.521},\"ValveBiped.Bip01_L_Calf\":{\"RU\":-17.394,\"RR\":0.57,\"RF\":-0.242},\"ValveBiped.Bip01_L_Foot\":{\"RU\":2.432,\"RR\":-8.721,\"RF\":-3.873},\"ValveBiped.Bip01_R_Thigh\":{\"RU\":-14.767,\"RR\":-1.141,\"RF\":-5.438},\"ValveBiped.Bip01_R_Calf\":{\"RU\":3.74,\"RR\":12.001,\"RF\":-0.145},\"ValveBiped.Bip01_R_Foot\":{\"RU\":11.211,\"RR\":1.144,\"RF\":10.876},\"ValveBiped.Bip01_Spine\":{\"RU\":-0.356,\"RR\":-8.16,\"RF\":4.746},\"ValveBiped.Bip01_Spine1\":{\"RU\":-3.032,\"RR\":-2.821,\"RF\":3.138},\"ValveBiped.Bip01_R_Clavicle\":{\"RU\":-14.52,\"RR\":1.192,\"RF\":3.431},\"ValveBiped.Bip01_R_UpperArm\":{\"RU\":12.671,\"RR\":20.647,\"RF\":2.317},\"ValveBiped.Bip01_R_Forearm\":{\"RU\":5.837,\"RR\":-4.827,\"RF\":-0.246},\"ValveBiped.Bip01_R_Hand\":{\"RU\":-5.098,\"RR\":-4.35,\"RF\":-0.159},\"ValveBiped.Bip01_L_UpperArm\":{\"RU\":28.644,\"RR\":-41.797,\"RF\":-11.136},\"ValveBiped.Bip01_L_Forearm\":{\"RU\":-56.609,\"RR\":42.076,\"RF\":-23.406},\"ValveBiped.Bip01_L_Hand\":{\"RU\":20.482,\"RR\":-29.382,\"RF\":-9.822},\"ValveBiped.Bip01_Neck1\":{\"RU\":-2.227,\"RR\":-12.239,\"RF\":-6.727}}}]}",
+				["StopOnHide"] = true,
+				["StopOtherAnimations"] = false,
+				["BonePower"] = 1,
+				["Rate"] = 1,
+			},
+		},
+	},
+	["self"] = {
+		["ClassName"] = "group",
+		["Name"] = "Ligeia - Hip idle",
+		["UniqueID"] = "e163308ad582be04836e95f66865b1ba1745b63bb67181f90709fba8808f558a",
+		["OwnerName"] = "self",
+		["EditorExpand"] = true,
+	},
+},
