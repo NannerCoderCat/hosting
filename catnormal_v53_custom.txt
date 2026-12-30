@@ -2511,992 +2511,170 @@
 	["children"] = {
 		[1] = {
 			["children"] = {
+				[1] = {
+					["children"] = {
+					},
+					["self"] = {
+						["UniqueID"] = "c9b8e7548c82da6f15afd2f42985a9eb64bcc2a97200bc512a46724bf2caf295",
+						["Arguments"] = "walk_all",
+						["Name"] = "Walk posture gait",
+						["ClassName"] = "event",
+						["Invert"] = true,
+						["RootOwner"] = true,
+						["Event"] = "sequence_name",
+						["Operator"] = "equal",
+					},
+				},
+				[2] = {
+					["children"] = {
+					},
+					["self"] = {
+						["UniqueID"] = "522b4669fdefa0bb056517a2b0051319cfc4dec5c8da314c78f107798b00b548",
+						["Arguments"] = "25",
+						["Name"] = "Walk posture forward",
+						["ClassName"] = "event",
+						["Invert"] = true,
+						["RootOwner"] = true,
+						["Event"] = "owner_velocity_forward",
+						["Operator"] = "above",
+					},
+				},
 			},
 			["self"] = {
-				["ClassName"] = "bone3",
-				["Name"] = "L53 left knee",
-				["UniqueID"] = "5c662cfbfcd6205f14d8ebee01778160a18f7998b46cd40930841a9956230959",
-				["Bone"] = "left calf",
+				["StopOnHide"] = true,
+				["UniqueID"] = "6394925248b5bcda205dcac8a30ea1c7fd872cc5423bcdf10540f3580f8badc6",
+				["StopOtherAnimations"] = false,
+				["Data"] = "{\"Type\":\"stance\",\"Interpolation\":\"linear\",\"FrameData\":[{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.03,\"RR\":1.014,\"RU\":1.496},\"ValveBiped.Bip01_Spine1\":{\"RF\":2.672,\"RR\":-0.755,\"RU\":1.511},\"ValveBiped.Bip01_Neck1\":{\"RF\":-2.624,\"RR\":0.524,\"RU\":2.276},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.049,\"RR\":1.512,\"RU\":1.96},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.43,\"RR\":-0.785,\"RU\":8.507},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.801,\"RR\":3.383,\"RU\":-11.03},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-0.937,\"RR\":-1.553,\"RU\":-7.937},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":0.009,\"RR\":-0.016,\"RU\":1.454,\"MR\":-0.391},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.629,\"RR\":2.015,\"RU\":-0.04},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.562,\"RR\":2.043,\"RU\":-1.532},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":-0.004},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.011,\"RR\":-0.056,\"RU\":-0.656},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.001,\"RR\":0.001,\"RU\":0.016},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.167,\"RR\":-0.114,\"RU\":2.742}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.048,\"RR\":1.58,\"RU\":1.494},\"ValveBiped.Bip01_Spine1\":{\"RF\":2.237,\"RR\":-1.157,\"RU\":1.512},\"ValveBiped.Bip01_Neck1\":{\"RF\":-2.565,\"RR\":1.388,\"RU\":2.28},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.182,\"RR\":1.367,\"RU\":2.537},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.304,\"RR\":-0.866,\"RU\":7.915},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.78,\"RR\":3.294,\"RU\":-10.742},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-0.972,\"RR\":-1.611,\"RU\":-8.233},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":0.012,\"RR\":-0.023,\"RU\":2.028,\"MR\":-0.546},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.88,\"RR\":2.811,\"RU\":-0.044},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.802,\"RR\":2.851,\"RU\":-2.385},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":-0.0},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.017,\"RR\":-0.088,\"RU\":-1.019},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.26,\"RR\":-0.177,\"RU\":4.259}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.051,\"RR\":1.662,\"RU\":1.494},\"ValveBiped.Bip01_Spine1\":{\"RF\":1.3,\"RR\":-1.204,\"RU\":1.509},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.861,\"RR\":1.767,\"RU\":2.275},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.453,\"RR\":1.072,\"RU\":3.712},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.045,\"RR\":-1.031,\"RU\":6.712},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.738,\"RR\":3.114,\"RU\":-10.154},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.043,\"RR\":-1.728,\"RU\":-8.834},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":0.012,\"RR\":-0.022,\"RU\":2.004,\"MR\":-0.539},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.868,\"RR\":2.777,\"RU\":-0.053},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.798,\"RR\":2.816,\"RU\":-2.422},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":-0.004},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.017,\"RR\":-0.089,\"RU\":-1.034},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.001,\"RR\":0.001,\"RU\":0.018},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.264,\"RR\":-0.18,\"RU\":4.322}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.006,\"RR\":0.262,\"RU\":1.497},\"ValveBiped.Bip01_Spine1\":{\"RF\":-1.887,\"RR\":-0.157,\"RU\":1.495},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.389,\"RR\":0.875,\"RU\":2.237},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.35,\"RR\":0.094,\"RU\":7.604},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.19,\"RR\":-1.578,\"RU\":2.727},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.596,\"RR\":2.517,\"RU\":-8.209},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.278,\"RR\":-2.118,\"RU\":-10.827},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":0.0,\"RR\":-0.001,\"RU\":0.057,\"MR\":-0.015},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.006,\"RR\":0.081,\"RU\":-0.389},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.059,\"RR\":0.08,\"RU\":-0.553},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.007,\"RR\":0.013,\"RU\":-0.163},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.004,\"RR\":-0.02,\"RU\":-0.232},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.047,\"RR\":0.026,\"RU\":0.681},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.059,\"RR\":-0.04,\"RU\":0.971}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.035,\"RR\":-0.953,\"RU\":1.498},\"ValveBiped.Bip01_Spine1\":{\"RF\":-2.71,\"RR\":0.729,\"RU\":1.489},\"ValveBiped.Bip01_Neck1\":{\"RF\":2.664,\"RR\":-0.466,\"RU\":2.217},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.57,\"RR\":-0.146,\"RU\":8.558},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-0.019,\"RR\":-1.712,\"RU\":1.751},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.561,\"RR\":2.371,\"RU\":-7.732},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.335,\"RR\":-2.213,\"RU\":-11.315},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":-0.009,\"RR\":0.016,\"RU\":-1.395,\"MR\":0.376},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.723,\"RR\":-1.923,\"RU\":-1.458},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.426,\"RR\":-1.958,\"RU\":-0.042},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.026,\"RR\":0.048,\"RU\":-0.625},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":-0.005},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.179,\"RR\":0.1,\"RU\":2.61},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.001,\"RR\":-0.001,\"RU\":0.022}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.055,\"RR\":-1.608,\"RU\":1.499},\"ValveBiped.Bip01_Spine1\":{\"RF\":-2.37,\"RR\":1.196,\"RU\":1.487},\"ValveBiped.Bip01_Neck1\":{\"RF\":2.728,\"RR\":-1.417,\"RU\":2.212},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.463,\"RR\":-0.03,\"RU\":8.095},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.083,\"RR\":-1.647,\"RU\":2.225},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.578,\"RR\":2.442,\"RU\":-7.963},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.307,\"RR\":-2.167,\"RU\":-11.078},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":-0.013,\"RR\":0.023,\"RU\":-2.08,\"MR\":0.56},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":1.101,\"RR\":-2.867,\"RU\":-2.463},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.636,\"RR\":-2.92,\"RU\":-0.044},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.043,\"RR\":0.081,\"RU\":-1.054},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":-0.0},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.302,\"RR\":0.169,\"RU\":4.4},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":0.0}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.058,\"RR\":-1.67,\"RU\":1.5},\"ValveBiped.Bip01_Spine1\":{\"RF\":-1.269,\"RR\":1.227,\"RU\":1.49},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.882,\"RR\":-1.819,\"RU\":2.218},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.146,\"RR\":0.317,\"RU\":6.717},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.385,\"RR\":-1.454,\"RU\":3.636},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.628,\"RR\":2.653,\"RU\":-8.652},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.224,\"RR\":-2.029,\"RU\":-10.373},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":-0.012,\"RR\":0.022,\"RU\":-2.013,\"MR\":0.542},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":1.069,\"RR\":-2.773,\"RU\":-2.431},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.615,\"RR\":-2.826,\"RU\":-0.052},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.043,\"RR\":0.08,\"RU\":-1.039},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":-0.004},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.298,\"RR\":0.166,\"RU\":4.339},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.001,\"RR\":-0.001,\"RU\":0.016}}},{\"FrameRate\":10.0196,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.01,\"RR\":-0.221,\"RU\":1.497},\"ValveBiped.Bip01_Spine1\":{\"RF\":1.786,\"RR\":0.145,\"RU\":1.504},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.288,\"RR\":-0.824,\"RU\":2.256},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.287,\"RR\":1.253,\"RU\":2.992},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.204,\"RR\":-0.93,\"RU\":7.45},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.764,\"RR\":3.225,\"RU\":-10.514},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-0.999,\"RR\":-1.656,\"RU\":-8.465},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14,\"RF\":-0.0,\"RR\":0.0,\"RU\":-0.027,\"MR\":0.007},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.056,\"RR\":-0.033,\"RU\":-0.551},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.023,\"RR\":-0.037,\"RU\":-0.41},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.01,\"RR\":0.018,\"RU\":-0.232},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.003,\"RR\":-0.015,\"RU\":-0.171},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.066,\"RR\":0.037,\"RU\":0.968},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.044,\"RR\":-0.03,\"RU\":0.717}}}]}",
+				["Interpolation"] = "linear",
+				["Name"] = "Walk cycle",
+				["ClassName"] = "custom_animation",
+				["Rate"] = 1,
+				["BonePower"] = 1,
+				["AnimationType"] = "stance",
 			},
 		},
 		[2] = {
 			["children"] = {
+				[1] = {
+					["children"] = {
+					},
+					["self"] = {
+						["UniqueID"] = "2b185085b77c26f68f3523b95eda49ac73b8e4a38dc0ddb76833ae34f8359954",
+						["Arguments"] = "run_all_01",
+						["Name"] = "Run posture gait",
+						["ClassName"] = "event",
+						["Invert"] = true,
+						["RootOwner"] = true,
+						["Event"] = "sequence_name",
+						["Operator"] = "equal",
+					},
+				},
+				[2] = {
+					["children"] = {
+					},
+					["self"] = {
+						["UniqueID"] = "6ea7ab7b6fa88586c4e8d0bea5ec2a61e5837a3cd602679008fb3a3766f57c21",
+						["Arguments"] = "25",
+						["Name"] = "Run posture forward",
+						["ClassName"] = "event",
+						["Invert"] = true,
+						["RootOwner"] = true,
+						["Event"] = "owner_velocity_forward",
+						["Operator"] = "above",
+					},
+				},
+				[3] = {
+					["children"] = {
+					},
+					["self"] = {
+						["UniqueID"] = "a8dedf9f76352b1d7e67f5c118c2f038685a782d0f47687a540463d09d806fb6",
+						["Arguments"] = "280",
+						["Name"] = "Run posture speed",
+						["ClassName"] = "event",
+						["Invert"] = true,
+						["RootOwner"] = true,
+						["Event"] = "owner_velocity_length",
+						["Operator"] = "equal or below",
+					},
+				},
 			},
 			["self"] = {
-				["ClassName"] = "bone3",
-				["Name"] = "L53 right knee",
-				["UniqueID"] = "37939a458b3ded00d82f5174b46f28fe44df9c6d5da8410657ab3cf1114e6c1f",
-				["Bone"] = "right calf",
+				["StopOnHide"] = true,
+				["UniqueID"] = "cb06a8792b136fcd11387457ca8928cd61a86402ec57e56b28009ef1b25ebb7b",
+				["StopOtherAnimations"] = false,
+				["Data"] = "{\"Type\":\"stance\",\"Interpolation\":\"linear\",\"FrameData\":[{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.529,\"RR\":-0.517,\"RU\":3.484},\"ValveBiped.Bip01_Spine1\":{\"RF\":2.316,\"RR\":-0.825,\"RU\":3.509},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.664,\"RR\":-1.15,\"RU\":5.236},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":0.833,\"RR\":1.564,\"RU\":0.736},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":2.588,\"RR\":0.723,\"RU\":9.275},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.204,\"RR\":5.604,\"RU\":-14.6},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.531,\"RR\":-4.262,\"RU\":-10.02},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.001,\"RR\":-0.487,\"RU\":0.904,\"MR\":-0.168},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.851,\"RR\":0.787,\"RU\":-0.884},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.886,\"RR\":0.801,\"RU\":-0.892},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.002,\"RR\":0.001,\"RU\":0.691},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.009,\"RR\":-0.015,\"RU\":-1.451},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":0.003},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.117,\"RR\":-0.142,\"RU\":3.164}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.298,\"RR\":0.519,\"RU\":3.485},\"ValveBiped.Bip01_Spine1\":{\"RF\":0.706,\"RR\":-0.753,\"RU\":3.505},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.058,\"RR\":0.458,\"RU\":5.222},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.339,\"RR\":1.21,\"RU\":3.601},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.459,\"RR\":-0.005,\"RU\":6.493},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.086,\"RR\":5.056,\"RU\":-13.171},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.743,\"RR\":-4.853,\"RU\":-11.41},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.001,\"RR\":-0.061,\"RU\":1.044,\"MR\":-0.207},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.65,\"RR\":1.124,\"RU\":-0.27},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.708,\"RR\":1.126,\"RU\":-2.104},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.001,\"RR\":-0.0,\"RU\":0.231},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.007,\"RR\":-0.012,\"RU\":-1.246},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.157,\"RR\":-0.19,\"RU\":4.233}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.004,\"RR\":1.197,\"RU\":3.485},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.907,\"RR\":-0.407,\"RU\":3.5},\"ValveBiped.Bip01_Neck1\":{\"RF\":-0.158,\"RR\":1.654,\"RU\":5.212},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.537,\"RR\":0.848,\"RU\":6.532},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.304,\"RR\":-0.751,\"RU\":3.648},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.965,\"RR\":4.494,\"RU\":-11.708},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.96,\"RR\":-5.458,\"RU\":-12.831},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.003,\"RR\":0.319,\"RU\":0.778,\"MR\":-0.163},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.24,\"RR\":0.996,\"RU\":0.286},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.294,\"RR\":0.986,\"RU\":-2.276},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.001,\"RR\":-0.001,\"RU\":-0.265},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.003,\"RR\":-0.005,\"RU\":-0.586},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.007,\"RR\":0.002,\"RU\":0.101},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.128,\"RR\":-0.155,\"RU\":3.448}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.631,\"RR\":1.645,\"RU\":3.485},\"ValveBiped.Bip01_Spine1\":{\"RF\":-3.55,\"RR\":0.663,\"RU\":3.487},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.857,\"RR\":2.85,\"RU\":5.199},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-3.546,\"RR\":0.242,\"RU\":11.447},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-1.633,\"RR\":-2.001,\"RU\":-1.124},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.763,\"RR\":3.553,\"RU\":-9.255},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.324,\"RR\":-6.472,\"RU\":-15.215},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.004,\"RR\":0.856,\"RU\":-0.409,\"MR\":0.059},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.853,\"RR\":-0.047,\"RU\":0.53},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.756,\"RR\":-0.111,\"RU\":-1.577},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.005,\"RR\":-0.003,\"RU\":-1.377},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.005,\"RR\":0.01,\"RU\":0.939},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.106,\"RR\":0.035,\"RU\":1.435},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.014,\"RR\":-0.018,\"RU\":0.389}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.5,\"RR\":0.454,\"RU\":3.484},\"ValveBiped.Bip01_Spine1\":{\"RF\":-2.193,\"RR\":0.843,\"RU\":3.488},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.603,\"RR\":1.128,\"RU\":5.213},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-2.58,\"RR\":0.533,\"RU\":9.084},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-0.702,\"RR\":-1.4,\"RU\":1.17},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.86,\"RR\":4.006,\"RU\":-10.434},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.149,\"RR\":-5.984,\"RU\":-14.069},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.001,\"RR\":0.455,\"RU\":-0.884,\"MR\":0.165},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.922,\"RR\":-0.702,\"RU\":-0.918},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.729,\"RR\":-0.806,\"RU\":-0.861},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.004,\"RR\":-0.003,\"RU\":-1.387},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.004,\"RR\":0.007,\"RU\":0.65},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.226,\"RR\":0.074,\"RU\":3.067},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":0.003}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.303,\"RR\":-0.526,\"RU\":3.483},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.748,\"RR\":0.816,\"RU\":3.491},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.1,\"RR\":-0.373,\"RU\":5.226},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.533,\"RR\":0.85,\"RU\":6.521},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.308,\"RR\":-0.748,\"RU\":3.658},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.966,\"RR\":4.496,\"RU\":-11.713},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.959,\"RR\":-5.456,\"RU\":-12.826},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.001,\"RR\":0.066,\"RU\":-1.065,\"MR\":0.211},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.813,\"RR\":-1.038,\"RU\":-2.198},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.554,\"RR\":-1.169,\"RU\":-0.321},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.004,\"RR\":-0.003,\"RU\":-1.283},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.002,\"RR\":0.003,\"RU\":0.239},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.32,\"RR\":0.105,\"RU\":4.347},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":0.0}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.039,\"RR\":-1.113,\"RU\":3.483},\"ValveBiped.Bip01_Spine1\":{\"RF\":0.653,\"RR\":0.514,\"RU\":3.496},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.315,\"RR\":-1.409,\"RU\":5.235},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.492,\"RR\":1.164,\"RU\":3.976},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.312,\"RR\":-0.101,\"RU\":6.129},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.071,\"RR\":4.984,\"RU\":-12.984},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.771,\"RR\":-4.93,\"RU\":-11.591},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.003,\"RR\":-0.264,\"RU\":-0.831,\"MR\":0.173},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.432,\"RR\":-0.941,\"RU\":-2.296},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.215,\"RR\":-1.04,\"RU\":0.166},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.002,\"RR\":-0.002,\"RU\":-0.69},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.001,\"RR\":-0.002,\"RU\":-0.192},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.264,\"RR\":0.087,\"RU\":3.584},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.003,\"RR\":-0.004,\"RU\":0.093}}},{\"FrameRate\":13.333,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.619,\"RR\":-1.628,\"RU\":3.483},\"ValveBiped.Bip01_Spine1\":{\"RF\":3.459,\"RR\":-0.591,\"RU\":3.509},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.789,\"RR\":-2.724,\"RU\":5.249},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":1.638,\"RR\":1.807,\"RU\":-1.234},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":3.365,\"RR\":1.224,\"RU\":11.187},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.285,\"RR\":5.982,\"RU\":-15.583},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.385,\"RR\":-3.856,\"RU\":-9.065},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.004,\"RR\":-0.839,\"RU\":0.382,\"MR\":-0.054},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.765,\"RR\":0.069,\"RU\":-1.537},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.804,\"RR\":0.079,\"RU\":0.513},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.004,\"RR\":0.002,\"RU\":0.917},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.008,\"RR\":-0.014,\"RU\":-1.35},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.028,\"RR\":0.009,\"RU\":0.385},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.053,\"RR\":-0.064,\"RU\":1.424}}}]}",
+				["Interpolation"] = "linear",
+				["Name"] = "Run cycle",
+				["ClassName"] = "custom_animation",
+				["Rate"] = 1,
+				["BonePower"] = 1,
+				["AnimationType"] = "stance",
 			},
 		},
 		[3] = {
 			["children"] = {
-			},
-			["self"] = {
-				["ClassName"] = "bone3",
-				["Name"] = "L53 left ankle",
-				["UniqueID"] = "96db325ce8be221fa8ad751d91db44e8ca8b579f161bee9fb825da63f4a9ef6f",
-				["Bone"] = "left foot",
-			},
-		},
-		[4] = {
-			["children"] = {
-			},
-			["self"] = {
-				["ClassName"] = "bone3",
-				["Name"] = "L53 right ankle",
-				["UniqueID"] = "a20c86fac0ff34be25ecf17e64160c95d1879d6751c94f327dae009f7d38805b",
-				["Bone"] = "right foot",
-			},
-		},
-		[5] = {
-			["children"] = {
 				[1] = {
 					["children"] = {
 					},
 					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk posture gait",
-						["UniqueID"] = "c9b8e7548c82da6f15afd2f42985a9eb64bcc2a97200bc512a46724bf2caf295",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "walk_all",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk posture forward",
-						["UniqueID"] = "522b4669fdefa0bb056517a2b0051319cfc4dec5c8da314c78f107798b00b548",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Walk posture",
-				["UniqueID"] = "6394925248b5bcda205dcac8a30ea1c7fd872cc5423bcdf10540f3580f8badc6",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.003,\"RR\":0.002,\"RU\":1.497},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.004,\"RR\":0.007,\"RU\":1.5},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.023,\"RR\":-0.012,\"RU\":2.246},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.805,\"RR\":0.688,\"RU\":5.239},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.71,\"RR\":-1.246,\"RU\":5.149},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.682,\"RR\":2.88,\"RU\":-9.391},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.135,\"RR\":-1.881,\"RU\":-9.616},\"ValveBiped.Bip01_Pelvis\":{\"MU\":-0.14}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 1,
-				["Rate"] = 1,
-			},
-		},
-		[6] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk stride gait",
-						["UniqueID"] = "b88a1fd0f510a3978123e8932aa0022d077b23901c42d6e6dc502ec49137b188",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "walk_all",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk stride forward",
-						["UniqueID"] = "0608fb6014981486acefde536afab9c3f54c97409f08c77f85d01f6a5f31ce59",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Walk stride timing",
-						["UniqueID"] = "24dde7808be5a0d8d3be1fb7cd6941630b177d76639217bcc7347f4878687815",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp((delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*(0.32+(0.0300)*clamp((frametime and frametime() or 0.0167)*27,0,1))+(delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(-0.018+(0.0700)*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Walk stride",
-				["UniqueID"] = "461df31b3aa6d1ae79750441279985d74b680bc5edea23a87a9987bab6a49264",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.0,\"RR\":0.0,\"RU\":0.0},\"ValveBiped.Bip01_Spine\":{\"RF\":-0.016,\"RR\":-0.499,\"RU\":0.001},\"ValveBiped.Bip01_Spine1\":{\"RF\":4.49,\"RR\":0.303,\"RU\":0.011},\"ValveBiped.Bip01_Neck1\":{\"RF\":-3.321,\"RR\":-1.959,\"RU\":0.024},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":1.299,\"RR\":1.416,\"RU\":-5.635},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.238,\"RR\":0.792,\"RU\":5.77},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":0.205,\"RR\":0.864,\"RU\":-2.817},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":0.34,\"RR\":0.564,\"RU\":2.885}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[7] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk weight shift gait",
-						["UniqueID"] = "f0e41cc19d6832f4644359cecd8c7c6769591230466e9e4461419e01c7bd095d",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "walk_all",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk weight shift forward",
-						["UniqueID"] = "2630f1f86db52e09da305f587772ddd33acba0ae1f81c00c56dcf648e054191e",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Walk weight shift timing",
-						["UniqueID"] = "d4f618f767bf25ca2129a119e7563721c23db961116cd6f2378042d665c6ee65",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.108+(-0.0650)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.24*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Walk weight shift",
-				["UniqueID"] = "6671b06afde9b6289055b86112c5ecbbb255b659151ba71e44297a2fbec33f5f",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.017,\"RR\":0.031,\"RU\":-2.786,\"MR\":0.75},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":1.208,\"RR\":-3.861,\"RU\":0.06},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.852,\"RR\":-3.911,\"RU\":-0.059},\"ValveBiped.Bip01_Spine\":{\"RF\":-0.081,\"RR\":-2.495,\"RU\":0.004},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.121,\"RR\":1.798,\"RU\":-0.009},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.368,\"RR\":-3.212,\"RU\":-0.03}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[8] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk left recovery gait",
-						["UniqueID"] = "c507e1aea974b35839b721a4dbe3cf07de0dde9446e155f60ed56fce5076b06b",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "walk_all",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk left recovery forward",
-						["UniqueID"] = "f27067cc531781b2f8e7fb65f24019ee2333622b927697ef4d5fa74aa477f995",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Walk left recovery timing",
-						["UniqueID"] = "0bf62f26e45543158689c2c4c88413f0e2decc16b664d099e8b0f5712ebe9368",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.108+(-0.0650)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.24*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Walk left recovery",
-				["UniqueID"] = "e42efaf19d83016e7a241127d2266aa890c360db559182eb02ccd7837e3b3239",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.27,\"RR\":0.022,\"RU\":-3.407},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.41,\"RR\":0.229,\"RU\":5.976},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.059,\"RR\":0.11,\"RU\":-1.431}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[9] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk right recovery gait",
-						["UniqueID"] = "6d4414f3e4314fb548f5e4ff65f69f893885b7c5f8f639d410dce502c8f23aeb",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "walk_all",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Walk right recovery forward",
-						["UniqueID"] = "dc098d4181b9fec3eb5405159182648629e55d4c1bdc2c25c52322f77530888a",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Walk right recovery timing",
-						["UniqueID"] = "bd416a6f19fc07d3c7c854bb69ea990755eb816cc5d9c1465c095442557adbbb",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((-1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.108+(-0.0650)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.24*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Walk right recovery",
-				["UniqueID"] = "4c077921953a9e84b0999b44a90eb105c7c0aadab6717d8d457a9c922db8174b",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.256,\"RR\":0.004,\"RU\":-3.407},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.365,\"RR\":-0.249,\"RU\":5.976},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.024,\"RR\":-0.123,\"RU\":-1.43}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[10] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run posture gait",
-						["UniqueID"] = "2b185085b77c26f68f3523b95eda49ac73b8e4a38dc0ddb76833ae34f8359954",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run posture forward",
-						["UniqueID"] = "6ea7ab7b6fa88586c4e8d0bea5ec2a61e5837a3cd602679008fb3a3766f57c21",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run posture speed",
-						["UniqueID"] = "a8dedf9f76352b1d7e67f5c118c2f038685a782d0f47687a540463d09d806fb6",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "equal or below",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Run posture",
-				["UniqueID"] = "cb06a8792b136fcd11387457ca8928cd61a86402ec57e56b28009ef1b25ebb7b",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.002,\"RR\":-0.002,\"RU\":3.484},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.007,\"RR\":0.023,\"RU\":3.498},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.007,\"RR\":0.041,\"RU\":5.224},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.925,\"RR\":1.033,\"RU\":5.035},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.894,\"RR\":-0.37,\"RU\":5.101},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.027,\"RR\":4.781,\"RU\":-12.455},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":1.849,\"RR\":-5.149,\"RU\":-12.105}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 1,
-				["Rate"] = 1,
-			},
-		},
-		[11] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run stride gait",
-						["UniqueID"] = "08d6208fafe7a9ae35c21bce0b501d1ef1ddc94cba9cbea4f540557fea0da61e",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run stride forward",
-						["UniqueID"] = "2fef8db332324e7ad9249494e63c7d7e0ab39cdecb72a33bfb5e1b03f142b903",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run stride speed",
-						["UniqueID"] = "dae73b27efff72f75702b41b839cdc31124b90e23532abfaeddf82489717f62a",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "equal or below",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Run stride timing",
-						["UniqueID"] = "84fdbad7e783570f581a3b84b96300fc3b17e2aade3be378f13cc86cdb875334",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp((delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*(0.18+(0.0100)*clamp((frametime and frametime() or 0.0167)*27,0,1))+(delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(-0.01+(0.0370)*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Run stride",
-				["UniqueID"] = "f7834eff08a154e2e1cad85460ebda38a3542d6cf942fa7fb08a0f4827ff4d1d",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.007,\"RR\":-1.245,\"RU\":0.162},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.918,\"RR\":-0.357,\"RU\":-1.887},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.915,\"RR\":-0.326,\"RU\":1.881},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.005,\"RR\":0.003,\"RU\":1.434},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.009,\"RR\":-0.015,\"RU\":-1.434},\"ValveBiped.Bip01_Spine\":{\"RF\":0.814,\"RR\":-2.667,\"RU\":-0.002},\"ValveBiped.Bip01_Spine1\":{\"RF\":4.959,\"RR\":-0.62,\"RU\":0.014},\"ValveBiped.Bip01_Neck1\":{\"RF\":-2.294,\"RR\":-4.35,\"RU\":0.038},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":3.644,\"RR\":1.1,\"RU\":-8.913},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":3.513,\"RR\":2.267,\"RU\":8.653},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.367,\"RR\":1.707,\"RU\":-4.448},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-0.66,\"RR\":1.839,\"RU\":4.323}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[12] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run weight shift gait",
-						["UniqueID"] = "5577a6d46251b1bf3192a14105a228d06c09eff071ff5d0ac6ec3db977edc8ff",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run weight shift forward",
-						["UniqueID"] = "506ba92c1fb9085e34684f190ff029d297c624162093f4a60321a697e363bbf3",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run weight shift speed",
-						["UniqueID"] = "c4417b41a7b066de2100c90d4db12ad4ad490552b43f26918b756099c4df2a19",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "equal or below",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Run weight shift timing",
-						["UniqueID"] = "efe1884c07951671e8aede9f82f3d61a253f84ba1b8b7820d1d617ac8148277d",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.05+(-0.0280)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.13*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Run weight shift",
-				["UniqueID"] = "1059bf58c4064bea31e6302a363b6a77defe7dc08d972af55aabcfbd7fc8982d",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.003,\"RR\":-0.215,\"RU\":-1.575,\"MR\":0.32},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.777,\"RR\":-1.828,\"RU\":-0.053},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.608,\"RR\":-1.855,\"RU\":-0.01},\"ValveBiped.Bip01_Spine\":{\"RF\":-0.256,\"RR\":-1.47,\"RU\":-0.001},\"ValveBiped.Bip01_Spine1\":{\"RF\":0.131,\"RR\":1.046,\"RU\":-0.007},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.077,\"RR\":-1.728,\"RU\":0.012}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[13] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run left recovery gait",
-						["UniqueID"] = "da03fa8c50f83f82503949266742f02af07e8b5e5317526d736bfc4d35e25383",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run left recovery forward",
-						["UniqueID"] = "3ec785daed5b65b06c7101dfe1ba6db5a12c8f72362ea2017be271a5497e3745",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run left recovery speed",
-						["UniqueID"] = "a92b09e1c8d59bfb0ec95d59244a478afa7d0ed45b5f16ef09f3923e72875ae5",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "equal or below",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Run left recovery timing",
-						["UniqueID"] = "b3fe6f35249be5210c47b63ac77cce59134ca883645235a05d52184b89c1b424",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.05+(-0.0280)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.13*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Run left recovery",
-				["UniqueID"] = "3c60143097449f0f64d67aab29063b86c01f7c6e2d4c0e58e3b06c9f375de0b1",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.238,\"RR\":0.172,\"RU\":-3.975},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.513,\"RR\":0.169,\"RU\":6.973},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.005,\"RR\":-0.004,\"RU\":-1.674}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[14] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run right recovery gait",
-						["UniqueID"] = "28a716e8bcba2f051eb2bdc06820a2410ec3adb02f9339a5d2f39a3297755d2f",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run right recovery forward",
-						["UniqueID"] = "c5f507ceebe9ee3f6004e758ef9443f5dc45daf0aefe7050168ff126d78737da",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Run right recovery speed",
-						["UniqueID"] = "c6d427dfa67e9c34e10405cd9246839bbe9777f1ce18ae7a321dc9fd619e7af0",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "equal or below",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Run right recovery timing",
-						["UniqueID"] = "32346e708104123c0269520aae8c7c4d9b7a076a94a8f5f8b6eee04213878c7e",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((-1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.05+(-0.0280)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.13*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Run right recovery",
-				["UniqueID"] = "13a5d28a3205b3d0b9c2d3aa29e1d0ce3987c1de567e1d33b242971b0e0d3491",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.277,\"RR\":-0.034,\"RU\":-3.978},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.259,\"RR\":-0.314,\"RU\":6.978},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.01,\"RR\":-0.017,\"RU\":-1.673}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[15] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint posture gait",
 						["UniqueID"] = "a1e59d4724dafe31746b1908bc75dfd8a52b77f179a7ac75b43c4b88d7b24d98",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
 						["Arguments"] = "run_all_01",
+						["Name"] = "Sprint posture gait",
+						["ClassName"] = "event",
 						["Invert"] = true,
 						["RootOwner"] = true,
+						["Event"] = "sequence_name",
+						["Operator"] = "equal",
 					},
 				},
 				[2] = {
 					["children"] = {
 					},
 					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint posture forward",
 						["UniqueID"] = "5101ab575361bb7cbc90fca79fc518b01703a4a481724e5eee708ef4c3fc8bec",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
 						["Arguments"] = "25",
+						["Name"] = "Sprint posture forward",
+						["ClassName"] = "event",
 						["Invert"] = true,
 						["RootOwner"] = true,
+						["Event"] = "owner_velocity_forward",
+						["Operator"] = "above",
 					},
 				},
 				[3] = {
 					["children"] = {
 					},
 					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint posture speed",
 						["UniqueID"] = "3b66d222acc5fe7ee37deb7b989b1af93abfb1593988b653a4d3d38a83e046e4",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "above",
 						["Arguments"] = "280",
+						["Name"] = "Sprint posture speed",
+						["ClassName"] = "event",
 						["Invert"] = true,
 						["RootOwner"] = true,
+						["Event"] = "owner_velocity_length",
+						["Operator"] = "above",
 					},
 				},
 			},
 			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Sprint posture",
+				["StopOnHide"] = true,
 				["UniqueID"] = "c28533e0cda6952cb3d7bb9c657da3810cbb5d5c96068096168f8a7dda2a8f47",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.009,\"RR\":-0.047,\"RU\":7.962},\"ValveBiped.Bip01_Spine1\":{\"RF\":-0.022,\"RR\":0.007,\"RU\":7.995},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.051,\"RR\":-0.011,\"RU\":11.933},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-1.233,\"RR\":1.091,\"RU\":5.887},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":1.268,\"RR\":-0.04,\"RU\":5.935},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.025,\"RR\":6.239,\"RU\":-16.914},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":3.127,\"RR\":-6.916,\"RU\":-16.218}}}]}",
-				["StopOnHide"] = true,
 				["StopOtherAnimations"] = false,
+				["Data"] = "{\"Type\":\"stance\",\"Interpolation\":\"linear\",\"FrameData\":[{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.638,\"RR\":-0.158,\"RU\":7.962},\"ValveBiped.Bip01_Spine1\":{\"RF\":1.216,\"RR\":-0.623,\"RU\":7.999},\"ValveBiped.Bip01_Neck1\":{\"RF\":-0.981,\"RR\":-0.468,\"RU\":11.937},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-0.212,\"RR\":1.311,\"RU\":3.379},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":2.268,\"RR\":0.632,\"RU\":8.34},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.096,\"RR\":6.67,\"RU\":-18.083},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.911,\"RR\":-6.438,\"RU\":-15.097},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.006,\"RR\":-0.56,\"RU\":0.696,\"MR\":-0.093},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.739,\"RR\":0.464,\"RU\":-0.971},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.842,\"RR\":0.459,\"RU\":-0.989},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.006,\"RR\":0.011,\"RU\":0.747},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.004,\"RR\":-0.013,\"RU\":-1.58},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.0,\"RR\":0.0,\"RU\":0.001},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.111,\"RR\":-0.168,\"RU\":3.473}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.705,\"RR\":1.694,\"RU\":7.972},\"ValveBiped.Bip01_Spine1\":{\"RF\":-2.042,\"RR\":-0.041,\"RU\":7.989},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.562,\"RR\":2.333,\"RU\":11.933},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-2.785,\"RR\":0.757,\"RU\":9.701},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-0.253,\"RR\":-1.062,\"RU\":2.278},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.917,\"RR\":5.583,\"RU\":-15.137},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":3.456,\"RR\":-7.643,\"RU\":-17.922},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.002,\"RR\":1.047,\"RU\":0.296,\"MR\":-0.066},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.521,\"RR\":0.741,\"RU\":1.499},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.461,\"RR\":0.751,\"RU\":-2.605},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.01,\"RR\":-0.017,\"RU\":-1.14},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.002,\"RR\":0.005,\"RU\":0.664},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.001,\"RR\":0.001,\"RU\":0.015},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.063,\"RR\":-0.095,\"RU\":1.969}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-1.628,\"RR\":2.598,\"RU\":7.976},\"ValveBiped.Bip01_Spine1\":{\"RF\":-4.124,\"RR\":0.523,\"RU\":7.983},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.758,\"RR\":3.836,\"RU\":11.929},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-4.45,\"RR\":0.398,\"RU\":13.791},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-1.884,\"RR\":-2.159,\"RU\":-1.644},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.802,\"RR\":4.88,\"RU\":-13.23},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":3.808,\"RR\":-8.422,\"RU\":-19.75},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.002,\"RR\":2.049,\"RU\":-0.216,\"MR\":-0.01},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":1.488,\"RR\":0.674,\"RU\":2.489},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":1.398,\"RR\":0.669,\"RU\":-3.707},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.022,\"RR\":-0.039,\"RU\":-2.614},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.005,\"RR\":0.018,\"RU\":2.093},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.076,\"RR\":0.037,\"RU\":1.082},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.035,\"RR\":-0.053,\"RU\":1.088}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-2.238,\"RR\":2.418,\"RU\":7.974},\"ValveBiped.Bip01_Spine1\":{\"RF\":-5.171,\"RR\":1.243,\"RU\":7.98},\"ValveBiped.Bip01_Neck1\":{\"RF\":2.835,\"RR\":3.943,\"RU\":11.925},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-5.332,\"RR\":0.208,\"RU\":15.96},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":-2.749,\"RR\":-2.74,\"RU\":-3.724},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.741,\"RR\":4.507,\"RU\":-12.22},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":3.995,\"RR\":-8.835,\"RU\":-20.719},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.007,\"RR\":2.499,\"RU\":-1.055,\"MR\":0.106},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":2.358,\"RR\":0.095,\"RU\":1.359},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":2.138,\"RR\":0.017,\"RU\":-3.981},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.035,\"RR\":-0.061,\"RU\":-4.087},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.008,\"RR\":0.025,\"RU\":2.985},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.316,\"RR\":0.153,\"RU\":4.531},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.002,\"RR\":-0.003,\"RU\":0.061}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":-0.717,\"RR\":0.126,\"RU\":7.963},\"ValveBiped.Bip01_Spine1\":{\"RF\":-1.397,\"RR\":0.672,\"RU\":7.991},\"ValveBiped.Bip01_Neck1\":{\"RF\":1.159,\"RR\":0.548,\"RU\":11.929},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":-2.363,\"RR\":0.848,\"RU\":8.664},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":0.161,\"RR\":-0.784,\"RU\":3.272},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.947,\"RR\":5.762,\"RU\":-15.62},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":3.366,\"RR\":-7.445,\"RU\":-17.459},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.006,\"RR\":0.626,\"RU\":-0.727,\"MR\":0.096},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.932,\"RR\":-0.389,\"RU\":-1.008},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.759,\"RR\":-0.465,\"RU\":-1.095},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.014,\"RR\":-0.025,\"RU\":-1.704},\"ValveBiped.Bip01_R_Foot\":{\"RF\":0.002,\"RR\":0.007,\"RU\":0.827},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.255,\"RR\":0.123,\"RU\":3.658},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":0.0}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":0.6,\"RR\":-1.696,\"RU\":7.953},\"ValveBiped.Bip01_Spine1\":{\"RF\":1.8,\"RR\":0.105,\"RU\":8.0},\"ValveBiped.Bip01_Neck1\":{\"RF\":-0.35,\"RR\":-2.206,\"RU\":11.933},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":0.161,\"RR\":1.391,\"RU\":2.462},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":2.634,\"RR\":0.878,\"RU\":9.219},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.122,\"RR\":6.828,\"RU\":-18.51},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.832,\"RR\":-6.263,\"RU\":-14.688},\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.003,\"RR\":-0.95,\"RU\":-0.34,\"MR\":0.07},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-0.354,\"RR\":-0.698,\"RU\":-2.615},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.458,\"RR\":-0.756,\"RU\":1.328},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.005,\"RR\":0.007,\"RU\":0.491},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.003,\"RR\":-0.008,\"RU\":-1.021},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.154,\"RR\":0.074,\"RU\":2.206},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.0,\"RR\":-0.0,\"RU\":0.006}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":1.437,\"RR\":-2.551,\"RU\":7.949},\"ValveBiped.Bip01_Spine1\":{\"RF\":3.702,\"RR\":-0.39,\"RU\":8.006},\"ValveBiped.Bip01_Neck1\":{\"RF\":-1.421,\"RR\":-3.609,\"RU\":11.936},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":1.679,\"RR\":1.718,\"RU\":-1.269},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":4.122,\"RR\":1.879,\"RU\":12.797},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.227,\"RR\":7.469,\"RU\":-20.249},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.51,\"RR\":-5.552,\"RU\":-13.02},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.001,\"RR\":-1.869,\"RU\":0.102,\"MR\":0.023},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-1.226,\"RR\":-0.667,\"RU\":-3.463},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-1.299,\"RR\":-0.71,\"RU\":2.37},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.016,\"RR\":0.028,\"RU\":1.858},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.005,\"RR\":-0.019,\"RU\":-2.31},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.079,\"RR\":0.038,\"RU\":1.137},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.024,\"RR\":-0.036,\"RU\":0.743}}},{\"FrameRate\":25.4389,\"BoneInfo\":{\"ValveBiped.Bip01_Spine\":{\"RF\":2.227,\"RR\":-2.547,\"RU\":7.95},\"ValveBiped.Bip01_Spine1\":{\"RF\":5.156,\"RR\":-1.222,\"RU\":8.01},\"ValveBiped.Bip01_Neck1\":{\"RF\":-2.733,\"RR\":-4.009,\"RU\":11.941},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":2.887,\"RR\":1.978,\"RU\":-4.237},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":5.306,\"RR\":2.674,\"RU\":15.643},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-1.31,\"RR\":7.98,\"RU\":-21.632},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":2.255,\"RR\":-4.987,\"RU\":-11.694},\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.007,\"RR\":-2.516,\"RU\":1.042,\"MR\":-0.104},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-2.191,\"RR\":-0.015,\"RU\":-4.024},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-2.331,\"RR\":-0.041,\"RU\":1.33},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.026,\"RR\":0.045,\"RU\":2.989},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.011,\"RR\":-0.034,\"RU\":-4.125},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.008,\"RR\":0.004,\"RU\":0.108},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.148,\"RR\":-0.224,\"RU\":4.625}}}]}",
+				["Interpolation"] = "linear",
+				["Name"] = "Sprint cycle",
+				["ClassName"] = "custom_animation",
+				["Rate"] = 1,
 				["BonePower"] = 1,
-				["Rate"] = 1,
-			},
-		},
-		[16] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint stride gait",
-						["UniqueID"] = "39394324f2170867a13b2c57f6ddfb95ab2d9525ca043f57484ad8fd5f912bb1",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint stride forward",
-						["UniqueID"] = "b151972e1d938cfa20af5ff687c9c9552d8205536f568c247b30fe0811117779",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint stride speed",
-						["UniqueID"] = "d979ac0e4d843e4427c285d016b3aec11218bddf878c9bcc761fad2d110d96bb",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "above",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Sprint stride timing",
-						["UniqueID"] = "0c025587fc2dfd34f5aa8354713af550865973ac746ef555f985db8330806eb0",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp((delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*(0.17+(-0.0400)*clamp((frametime and frametime() or 0.0167)*27,0,1))+(delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(-0.01+(0.0570)*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Sprint stride",
-				["UniqueID"] = "baaabc260e02b4448cb24233694ce634725190539329a7102437035a84cd14a8",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":0.003,\"RR\":-3.452,\"RU\":0.474},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":-2.497,\"RR\":-0.987,\"RU\":-5.254},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-2.482,\"RR\":-1.018,\"RU\":5.224},\"ValveBiped.Bip01_L_Foot\":{\"RF\":-0.034,\"RR\":0.06,\"RU\":3.982},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.01,\"RR\":-0.033,\"RU\":-3.983},\"ValveBiped.Bip01_Spine\":{\"RF\":2.762,\"RR\":-4.349,\"RU\":-0.023},\"ValveBiped.Bip01_Spine1\":{\"RF\":6.93,\"RR\":-0.953,\"RU\":0.02},\"ValveBiped.Bip01_Neck1\":{\"RF\":-2.972,\"RR\":-6.378,\"RU\":0.007},\"ValveBiped.Bip01_R_UpperArm\":{\"RF\":5.442,\"RR\":1.172,\"RU\":-13.372},\"ValveBiped.Bip01_L_UpperArm\":{\"RF\":5.333,\"RR\":3.585,\"RU\":12.823},\"ValveBiped.Bip01_R_Forearm\":{\"RF\":-0.377,\"RR\":2.299,\"RU\":-6.232},\"ValveBiped.Bip01_L_Forearm\":{\"RF\":-1.152,\"RR\":2.548,\"RU\":5.975}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[17] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint weight shift gait",
-						["UniqueID"] = "5fa721647b04b5373ab6a5de90a0301f2e4f9f9cc3d825b0d3dbb6bde47bee79",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint weight shift forward",
-						["UniqueID"] = "f84f002c7f0b1ed607d99e48f6772c12de43ff416393a4036380c9aae38e676a",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint weight shift speed",
-						["UniqueID"] = "a10f57387f6eacbc76e66731ad66d41d9b3340cd6d2a347e3b1f22fc8de91c10",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "above",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Sprint weight shift timing",
-						["UniqueID"] = "5b21288f8e34e0f6940f805ab207bbb4b855002867e49b4f37cf84c85307913f",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.047+(-0.0570)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.17*clamp((frametime and frametime() or 0.0167)*27,0,1)),-1,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Sprint weight shift",
-				["UniqueID"] = "ec2254af376d394348694bf13c1b4916b4526495ddeb756bebc470a67e41c1a8",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_Pelvis\":{\"RF\":-0.009,\"RR\":-0.17,\"RU\":-1.18,\"MR\":0.18},\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.526,\"RR\":-1.26,\"RU\":-0.027},\"ValveBiped.Bip01_R_Thigh\":{\"RF\":0.457,\"RR\":-1.268,\"RU\":-0.019},\"ValveBiped.Bip01_Spine\":{\"RF\":-0.251,\"RR\":-1.37,\"RU\":-0.008},\"ValveBiped.Bip01_Spine1\":{\"RF\":0.12,\"RR\":0.876,\"RU\":-0.0},\"ValveBiped.Bip01_Neck1\":{\"RF\":0.922,\"RR\":-1.436,\"RU\":-0.005}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[18] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint left recovery gait",
-						["UniqueID"] = "4c849e70921ba0609fdb06c1dac6f07ad61c316ce9a23308133cdb1539f208ce",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint left recovery forward",
-						["UniqueID"] = "7a7cc6db8ebf6df00419232fcc1dffcfdd8cae4f0d2472adaf147faab9238b5f",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint left recovery speed",
-						["UniqueID"] = "c76cac98fa3be7255266d4faf12d186a59d958f620f6456e6a9608fe7b32d256",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "above",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Sprint left recovery timing",
-						["UniqueID"] = "d099db50a39bca46859a8de97bd9afe2f15485a9ffb2c3012ef3d9cc6dff9316",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.047+(-0.0570)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.17*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Sprint left recovery",
-				["UniqueID"] = "348fe85d17df04eb9c2f57bac1853f03008b93b9df634feb28e436455b76a32b",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_L_Thigh\":{\"RF\":0.292,\"RR\":0.17,\"RU\":-4.542},\"ValveBiped.Bip01_L_Calf\":{\"RF\":-0.556,\"RR\":0.269,\"RU\":7.968},\"ValveBiped.Bip01_L_Foot\":{\"RF\":0.016,\"RR\":-0.029,\"RU\":-1.911}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[19] = {
-			["children"] = {
-				[1] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint right recovery gait",
-						["UniqueID"] = "027ff2ff509171664e6fb63de9842f0e5396b02c5b46412afee2fea544c2ab9b",
-						["Event"] = "sequence_name",
-						["Operator"] = "equal",
-						["Arguments"] = "run_all_01",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[2] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint right recovery forward",
-						["UniqueID"] = "f4916b52574396239717d647df821f3712c21929ba8e7c770bdc6319a6a53a9c",
-						["Event"] = "owner_velocity_forward",
-						["Operator"] = "above",
-						["Arguments"] = "25",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[3] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "event",
-						["Name"] = "Sprint right recovery speed",
-						["UniqueID"] = "054f5f6ff7f8483fdf678a18ad21124921f2e1132bdbac98c8e183f4f4cd7e1e",
-						["Event"] = "owner_velocity_length",
-						["Operator"] = "above",
-						["Arguments"] = "280",
-						["Invert"] = true,
-						["RootOwner"] = true,
-					},
-				},
-				[4] = {
-					["children"] = {
-					},
-					["self"] = {
-						["ClassName"] = "proxy",
-						["Name"] = "Sprint right recovery timing",
-						["UniqueID"] = "ec719a55c20e1c0a33549a8d49bddc91ecbb404b715a95eec7464f77e65467d5",
-						["VariableName"] = "BonePower",
-						["Expression"] = "clamp(((-1)*((delta_z and delta_z(\"L53 right ankle\",\"L53 left ankle\") or part_distance and (part_distance(\"L53 right ankle\",\"L53 head\")-part_distance(\"L53 left ankle\",\"L53 head\")) or 0)*(0.047+(-0.0570)*clamp((frametime and frametime() or 0.0167)*27,0,1))-(delta_z and delta_z(\"L53 right knee\",\"L53 left knee\") or part_distance and (part_distance(\"L53 right knee\",\"L53 head\")-part_distance(\"L53 left knee\",\"L53 head\")) or 0)*0.17*clamp((frametime and frametime() or 0.0167)*27,0,1))-.18)*1.3,0,1)",
-					},
-				},
-			},
-			["self"] = {
-				["ClassName"] = "custom_animation",
-				["Name"] = "Sprint right recovery",
-				["UniqueID"] = "9b908a599dc82cc175c897fa9cc07e4d65bc789969483bd53116c63b4266dbca",
-				["AnimationType"] = "posture",
-				["Interpolation"] = "linear",
-				["Data"] = "{\"Type\":\"posture\",\"Interpolation\":\"linear\",\"TimeToArrive\":0.18,\"FrameData\":[{\"FrameRate\":1,\"BoneInfo\":{\"ValveBiped.Bip01_R_Thigh\":{\"RF\":-0.323,\"RR\":-0.007,\"RU\":-4.545},\"ValveBiped.Bip01_R_Calf\":{\"RF\":0.256,\"RR\":-0.386,\"RU\":7.974},\"ValveBiped.Bip01_R_Foot\":{\"RF\":-0.005,\"RR\":-0.016,\"RU\":-1.912}}}]}",
-				["StopOnHide"] = true,
-				["StopOtherAnimations"] = false,
-				["BonePower"] = 0,
-				["Rate"] = 1,
-			},
-		},
-		[20] = {
-			["children"] = {
-			},
-			["self"] = {
-				["ClassName"] = "bone3",
-				["Name"] = "L53 head",
-				["UniqueID"] = "f41d75d521e6efdcb8686b5daec0cca633c604ab81665d7e967f0534d7bf39fc",
-				["Bone"] = "head",
+				["AnimationType"] = "stance",
 			},
 		},
 	},
 	["self"] = {
-		["ClassName"] = "group",
 		["Name"] = "Ligeia - Custom gait",
-		["UniqueID"] = "b8b43a069443d30988233b18bfc8bc798b1728f5d6786d04267b44d8da5f9e92",
+		["ClassName"] = "group",
 		["OwnerName"] = "self",
 		["EditorExpand"] = true,
+		["UniqueID"] = "b8b43a069443d30988233b18bfc8bc798b1728f5d6786d04267b44d8da5f9e92",
 	},
 },
