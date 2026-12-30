@@ -1,0 +1,162 @@
+--@name Ligeia | Pawprints
+--@client
+-- AI generated
+local cat=owner()
+if not (hasPermission("mesh") and hasPermission("material.create") and hasPermission("hologram.create")) then return end
+
+local life=2.2
+local blush=Color(255,156,185,200)
+-- v53 sole outlines, forward and out from the left foot. Pull the edges in to separate the toes.
+local pads={
+    {-3.24,1.39,-3.36,.8,-3.32,.22,-3.11,-.99,-2.95,-1.54,-2.64,-2.03,-2.15,-2.28,-1.61,-2.21,-1.19,-1.82,-.9,-1.24,-.73,-.6,-.72,.06,-.95,.66,-1.33,1.21,-1.8,1.65,-2.33,1.88,-2.86,1.78},
+    {-.17,.42,.46,.24,1.13,.32,1.62,.6,1.86,1.02,1.82,1.5,1.51,1.91,1,2.14,.38,2.12,-.21,1.86,-.58,1.41,-.55,.87},
+    {-.61,-1.95,-.55,-2.44,-.2,-2.75,.29,-2.86,.78,-2.76,1.17,-2.51,1.39,-2.14,1.4,-1.77,1.15,-1.49,.7,-1.33,.12,-1.31,-.38,-1.51},
+    {-.28,-.66,-.12,-1.18,.38,-1.48,1.03,-1.52,1.61,-1.32,2.01,-.94,2.16,-.44,2.04,.03,1.67,.34,1.11,.43,.46,.28,-.08,-.11},
+    {-.97,1.62,-.43,1.6,.1,1.82,.47,2.12,.61,2.46,.48,2.8,.15,3.07,-.3,3.18,-.8,3.1,-1.22,2.84,-1.44,2.44,-1.34,1.96}
+}
+local ink=material.create("UnlitGeneric")
+ink:setTexture("$basetexture","models/debug/debugwhite")
+ink:setInt("$flags",2097200) -- Translucent vertex colour and alpha, with depth testing.
+ink:recompute()
+local function sole(side)
+    local verts={}
+    for _,pad in ipairs(pads) do
+        local x,y=0,0
+        for i=1,#pad,2 do x=x+pad[i] y=y+pad[i+1] end
+        x,y=x*2/#pad,y*2/#pad
+        local function point(a,b)
+            return {pos=Vector(x+(a-x)*.81,side*(y+(b-y)*.81),0),normal=Vector(0,0,1),u=0,v=0}
+        end
+        local center=point(x,y)
+        local prev=point(pad[#pad-1],pad[#pad])
+        for i=1,#pad,2 do
+            local nextPoint=point(pad[i],pad[i+1])
+            verts[#verts+1]=center
+            verts[#verts+1]=side==1 and nextPoint or prev
+            verts[#verts+1]=side==1 and prev or nextPoint
+            prev=nextPoint
+        end
+    end
+    return mesh.createFromTable(verts)
+end
+
+local feet={{name="ValveBiped.Bip01_L_Foot",side=1,mesh=sole(1)},{name="ValveBiped.Bip01_R_Foot",side=-1,mesh=sole(-1)}}
+local marks={}
+local up=Vector(0,0,1)
+local function stamp(foot,tr,fwd,now)
+    local normal=tr.HitNormal
+    local dir=(fwd-normal*fwd:dot(normal)):getNormalized()
+    local pos=tr.HitPos+normal*.09
+    local side=normal:cross(dir)
+    for _,edge in ipairs({dir*2,-dir*3,side*2.6,-side*2.6}) do
+        local p=pos+edge
+        local test=trace.line(p+normal,p-normal,cat)
+        if not test.Hit or test.Entity~=tr.Entity or test.HitPos:getDistance(p)>.32 then return end
+    end
+    local ang=dir:getAngleEx(normal)
+    local mark
+    for _,m in ipairs(marks) do if not m.time then mark=m break end end
+    if not mark then
+        if #marks>=16 or not hologram.canSpawn() then return end
+        local h=hologram.create(pos,ang,"models/hunter/blocks/cube025x025x025.mdl")
+        h:setRenderBounds(Vector(-5,-5,-1),Vector(5,5,1))
+        h:setMeshMaterial(ink)
+        h:setRenderGroup(RENDERGROUP.TRANSLUCENT)
+        mark={h=h}
+        marks[#marks+1]=mark
+    end
+    local h=mark.h
+    h:setMesh(foot.mesh)
+    h:setPos(pos)
+    h:setAngles(ang)
+    if not tr.HitWorld then
+        mark.base=tr.Entity
+        mark.pos=mark.base:worldToLocal(pos)
+        mark.ang=mark.base:worldToLocalAngles(ang)
+    end
+    h:setColor(blush)
+    h:setNoDraw(false)
+    mark.time=now
+    return true
+end
+
+local last=0
+local airborne=false
+local model
+hook.add("think","steps",function()
+    local now=timer.curtime()
+    if now-last<.011 then return end
+    local dt=now-last
+    last=now
+    for _,m in ipairs(marks) do
+        if m.time then
+            local left=life-(now-m.time)
+            if left<=0 or (m.base and not m.base:isValid()) then
+                m.h:setNoDraw(true)
+                m.base,m.time=nil,nil
+            else
+                if m.base then
+                    m.h:setPos(m.base:localToWorld(m.pos))
+                    m.h:setAngles(m.base:localToWorldAngles(m.ang))
+                end
+                if left<.85 then
+                    local a=left/.85
+                    m.h:setColor(Color(blush.r,blush.g,blush.b,blush.a*a*a*(3-2*a)))
+                end
+            end
+        end
+    end
+    if not cat:isValid() or cat:isDormant() or not cat:isAlive() or cat:inVehicle() or cat:getMoveType()~=MOVETYPE.WALK then return end
+    local ground=cat:isOnGround() and cat:getWaterLevel()<2
+    local vel=cat:getVelocity()
+    local speed=vel:getLength2D()
+    if model~=cat:getModel() then
+        model=cat:getModel()
+        for _,f in ipairs(feet) do f.id=cat:lookupBone(f.name) f.prev=nil end
+    end
+    local landed=ground and airborne
+    airborne=not ground
+    if not ground or (speed<6 and not landed) then
+        for _,f in ipairs(feet) do f.prev=nil f.ready=not ground end
+        return
+    end
+    local origin=cat:getPos()
+    if origin:getDistanceSqr(player():getPos())>1600*1600 then return end
+    cat:setupBones()
+    for _,f in ipairs(feet) do
+        local mat=f.id and cat:getBoneMatrix(f.id)
+        if mat then
+            -- Rotate the pitched digitigrade ankle axes into the sole plane.
+            local x,y=mat:getForward(),mat:getRight()
+            local dir=x*.738+y*.675
+            local p=mat:getTranslation()+dir*3.23+(x*.675-y*.738)*1.9
+            local rel=p-origin
+            local stride=(rel.x*vel.x+rel.y*vel.y)/math.max(1,speed)
+            local delta=f.prev and stride-f.prev or 0
+            f.prev=stride
+            if delta>dt*speed*.35 or rel.z>2.5 then f.ready=true end
+            -- Keep sampling through the whole plant, even when a frame skips past mid-stride.
+            local plant=f.ready and delta<0 and stride> -math.max(6,speed*.055)
+            if (landed or plant) and dir.z>-.45 and now>(f.untilTime or 0) then
+                -- On straight strides measure track spacing across the path, independently of toe-out.
+                local axis=dir
+                if speed>10 and dir:dot(vel)>.85*speed then axis=vel end
+                local outside=up:cross(axis):getNormalized()*f.side
+                p=p+outside*math.clamp(3.5-rel:dot(outside),0,1.8)
+                rel=p-origin
+                local tr=trace.line(p+up*4,p-up*24,cat)
+                local n=tr.HitNormal
+                -- On a ramp the uphill corner of the player's 32-unit hull supports the body.
+                local gap=p.z-tr.HitPos.z
+                local ramp=(16*(math.abs(n.x)+math.abs(n.y))+rel.x*n.x+rel.y*n.y)/math.max(.67,n.z)
+                if tr.Hit and not tr.StartSolid and n.z>.67 and gap>=-2.5 and gap<=1.35+math.max(0,ramp)
+                    and rel.z<1.6 and (tr.HitWorld or (tr.Entity:isValid() and not tr.Entity:isPlayer())) then
+                    if stamp(f,tr,dir,now) then
+                        f.ready=false
+                        f.untilTime=now+.23
+                    end
+                end
+            end
+        end
+    end
+end)
