@@ -58,12 +58,13 @@ if SERVER then
     return
 end
 
-local base="https://raw.githubusercontent.com/NannerCoderCat/hosting/57e9077d9c35f0db9110076c3c7089d7b46996fb/moonroom/nova/"
+local base="https://raw.githubusercontent.com/NannerCoderCat/hosting/6b46e100dd0c077fc285729df583d104cd0d6472/moonroom/prism/"
 local origin,angle
-local space=base.."source/window/"
+local space="https://raw.githubusercontent.com/NannerCoderCat/hosting/57e9077d9c35f0db9110076c3c7089d7b46996fb/moonroom/nova/source/window/"
 local bytes={
-    room0=138321,room1=43454,room2=1261310,room3=1181068,room4=1363655,
-    room5=1446113,room6=1473948,room7=1524601,room8=1306292,room9=1331376,room10=1413587,
+    room0=68095,room1=43454,room2=1197609,room3=1181068,room4=1363655,
+    room5=987862,room6=1154438,room7=1520076,room8=1306292,room9=1331376,
+    room10=1413587,room11=210907,room12=186119,room13=828119,room14=66300,
     sky=323465,orbit=413333,ice=52784,gravel=46057,pane=9942
 }
 if not hasPermission("http.get",base.."room0.obj") then
@@ -187,17 +188,17 @@ local function window()
 end
 
 local function build()
-    if mesh.trianglesLeft()<181096 then error("Insufficient mesh triangle budget") end
+    if mesh.trianglesLeft()<186560 then error("Insufficient mesh triangle budget") end
     -- Start the texture queue before parsing the larger furniture sections.
-    for i=0,10 do
+    for i=0,14 do
         if not pcall(render.createRenderTarget,"room"..i) then
             for j=0,i-1 do render.destroyRenderTarget("room"..j) end
-            error("Moonroom needs eleven free render targets")
+            error("Moonroom needs fifteen free render targets")
         end
         coroutine.yield()
     end
     local materials={}
-    for i=0,10 do
+    for i=0,14 do
         local name="room"..i
         local url=base..name..".png"
         local mat=material.create("UnlitGeneric")
@@ -209,10 +210,10 @@ local function build()
         end)
         coroutine.yield()
     end
-    for i=0,10 do
+    for i=0,14 do
         local name="room"..i
         local part=loadPart(name)
-        if not hologram.canSpawn() then error("Free up eleven hologram slots for Moonroom") end
+        if not hologram.canSpawn() then error("Free up fifteen hologram slots for Moonroom") end
         local h=hologram.create(origin,angle,"models/hunter/blocks/cube025x025x025.mdl")
         h:setRenderBounds(V(-200,-200,-10),V(200,200,165))
         h:setMesh(part)

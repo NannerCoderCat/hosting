@@ -1,0 +1,249 @@
+--@name Moonroom | Ligeia
+--@shared
+-- AI generated. Place on level ground facing 295 units of clear space.
+-- Standalone chip. Each viewer downloads the baked meshes and textures from GitHub.
+local V,A=Vector,Angle
+if SERVER then
+    local yaw=owner():getEyeAngles()[2]
+    local origin=chip():getPos()+A(0,yaw,0):getForward()*154+V(0,0,4)
+    local angle=A(0,yaw-90,0)
+    local function box(x,y,z,w,d,h)
+        local hull={}
+        for i=-1,1,2 do
+            for j=-1,1,2 do
+                for k=-1,1,2 do
+                    hull[#hull+1]=V(x+i*w/2,y+j*d/2,z+k*h/2)
+                end
+            end
+        end
+        return hull
+    end
+    -- Keep each frozen prop under the ten-convex limit.
+    local shell={
+        box(0,0,-3,312,272,6),box(0,0,151,316,276,6),
+        box(0,135,74,312,6,148),box(0,-135,126,72,6,44)
+    }
+    for i=-1,1,2 do
+        shell[#shell+1]=box(i*155,0,74,6,264,148)
+        shell[#shell+1]=box(i*97,-135,74,122,6,148)
+    end
+    local back={}
+    for side=-1,1,2 do
+        back[#back+1]=V(78,1+side*15,23)
+        back[#back+1]=V(88,1+side*15,23)
+        back[#back+1]=V(74,1+side*16,49)
+        back[#back+1]=V(84,1+side*16,49)
+        back[#back+1]=V(72,1+side*10,65)
+        back[#back+1]=V(79,1+side*10,65)
+    end
+    local furniture={
+        box(-61,61,14,105,127,28),box(-131,99,13,26,28,26),
+        box(12,99,13,26,28,26),box(78,108,14,108,43,28),
+        box(133,4,17,35,120,34),box(93,1,13,30,35,26),
+        back,box(-134,-66,55,34,112,110),
+        box(-139,36,16,26,78,32)
+    }
+    local entry={box(-76,-122,16,64,18,32),box(82,-122,16,64,18,32)}
+    for _,group in ipairs({shell,furniture,entry}) do
+        if not prop.canSpawn() then error("Free up three prop slots for Moonroom") end
+        local body=prop.createCustom(origin,angle,group,true)
+        body:setColor(Color(0,0,0,0))
+    end
+    hook.add("clientinitialized","entry",function(ply)
+        net.start("placement")
+        net.writeVector(origin)
+        net.writeAngle(angle)
+        net.send(ply)
+    end)
+    return
+end
+
+local base="https://raw.githubusercontent.com/NannerCoderCat/hosting/6b46e100dd0c077fc285729df583d104cd0d6472/moonroom/prism/"
+local origin,angle
+local space="https://raw.githubusercontent.com/NannerCoderCat/hosting/57e9077d9c35f0db9110076c3c7089d7b46996fb/moonroom/nova/source/window/"
+local bytes={
+    room0=68095,room1=43454,room2=1197609,room3=1181068,room4=1363655,
+    room5=987862,room6=1154438,room7=1520076,room8=1306292,room9=1331376,
+    room10=1413587,room11=210907,room12=186119,room13=828119,room14=66300,
+    sky=323465,orbit=413333,ice=52784,gravel=46057,pane=9942
+}
+if not hasPermission("http.get",base.."room0.obj") then
+    setupPermissionRequest({"http.get"},"Download Moonroom geometry from raw.githubusercontent.com.",true)
+    print("Use the Moonroom chip to allow mesh downloads.")
+end
+
+-- Only one OBJ in flight. Keep parsing on the quota-paced assembly coroutine.
+local function loadPart(name)
+    local url=(name:sub(1,4)=="room" and base or space)..name..".obj"
+    local reason
+    for attempt=1,3 do
+        if attempt>1 then
+            local retryAt=timer.realtime()+attempt-1
+            while timer.realtime()<retryAt do coroutine.yield("wait") end
+        end
+        while not http.canRequest() do coroutine.yield("wait") end
+        if not hasPermission("http.get",url) then error("Blocked mesh URL "..url) end
+        local body
+        reason=nil
+        http.get(url,function(data,_,_,code)
+            if code~=200 then reason="HTTP "..code
+            elseif #data~=bytes[name] or data:sub(1,7)~="o Room\n" then reason="incomplete or invalid OBJ"
+            else body=data end
+        end,function(err) reason=err end)
+        while not body and not reason do coroutine.yield("wait") end
+        if body then
+            local part=mesh.createFromObj(body,true).Room
+            if not part then error("Missing Room mesh in "..name) end
+            return part
+        end
+    end
+    error("Failed to download "..name..".obj after 3 attempts ("..reason..")")
+end
+
+local function window()
+    if not hasPermission("render.renderscene") then return end
+    if not pcall(render.createRenderTarget,"view") then return end
+    local ready=0
+    local function layer(name)
+        local mat=material.create("UnlitGeneric")
+        mat:setInt("$flags",8192)
+        mat:setTextureURL("$basetexture",space..name..".png",function(result)
+            if not result then print("Window texture failed",name) end
+        end,function() ready=ready+1 end)
+        return mat
+    end
+    local backdrop=layer("cosmos")
+    local bands=layer("bands")
+    local sky=loadPart("sky")
+    local orbit=loadPart("orbit")
+    local ice,gravel=loadPart("ice"),loadPart("gravel")
+    local pane=loadPart("pane")
+    local glass=material.create("UnlitGeneric")
+    glass:setInt("$flags",8192)
+    glass:setTextureRenderTarget("$basetexture","view")
+    local view={type="3D",angles=A(0,90,0),x=0,y=0,w=1024,h=1024,aspect=1,znear=.5,zfar=30000}
+    local skew=Matrix()
+    local shift=Matrix()
+    local lastX,lastZ,lastD,nextFrame
+    -- Scattered ice drifts parallel to the rings at two depths.
+    local function stream(part,span,speed,slope,time,depth,x,d)
+        local offset=(speed*time)%span
+        local center=-x*depth/d
+        local tile=math.floor((center-offset)/span+.5)
+        for i=tile-1,tile+1 do
+            local travel=i*span+offset
+            shift:setField(1,4,travel)
+            shift:setField(3,4,travel*slope)
+            render.pushMatrix(shift,false)
+            part:draw()
+            render.popMatrix()
+        end
+    end
+    local dark=Color(6,9,35)
+    local white=Color(255,255,255)
+    hook.add("renderscene","porthole",function(camera,angles)
+        if ready<2 or mesh.trianglesLeftRender()<9866 then return end
+        local eye,facing=worldToLocal(camera,angles,origin,angle)
+        local x,z,d=eye[1]-74,eye[3]-79,128-eye[2]
+        if d<1 or d>950 or math.abs(x)>430 or math.abs(z)>300 then return end
+        local forward=facing:getForward()
+        if -x*forward[1]+d*forward[2]-z*forward[3]<-50 then return end
+        local now=timer.realtime()
+        if lastD and now<nextFrame and math.abs(x-lastX)+math.abs(z-lastZ)+math.abs(d-lastD)<.025 then return end
+        nextFrame=now+1/30
+        lastX,lastZ,lastD=x,z,d
+        -- Shear about the glass plane so every ray passes through the same point on the rim.
+        skew:setField(1,2,x/d)
+        skew:setField(3,2,z/d)
+        view.origin=V(0,-d,0)
+        view.fov=math.deg(2*math.atan(49/d))
+        render.selectRenderTarget("view")
+        render.clear(dark,true)
+        render.setColor(white)
+        render.pushViewMatrix(view)
+        -- Center the sky on the eye after shear so only the viewing direction selects the panorama.
+        skew:setField(2,4,-d)
+        render.pushMatrix(skew,true)
+        render.setMaterial(backdrop)
+        sky:draw()
+        render.popMatrix()
+        skew:setField(2,4,0)
+        render.pushMatrix(skew,true)
+        render.setMaterial(bands)
+        orbit:draw()
+        stream(gravel,830,16.9,1.54,now,460,x,d)
+        stream(ice,355,12.35,1.72,now,149,x,d)
+        render.popMatrix()
+        render.popViewMatrix()
+        render.selectRenderTarget()
+    end)
+    hook.add("think","mount",function()
+        if not lastD or not hologram.canSpawn() then return end
+        hook.remove("think","mount")
+        local h=hologram.create(origin,angle,"models/hunter/blocks/cube025x025x025.mdl")
+        h:setRenderBounds(V(-135,-135,-135),V(135,135,135))
+        h:setMesh(pane)
+        h:setMeshMaterial(glass)
+    end)
+end
+
+local function build()
+    if mesh.trianglesLeft()<186560 then error("Insufficient mesh triangle budget") end
+    -- Start the texture queue before parsing the larger furniture sections.
+    for i=0,14 do
+        if not pcall(render.createRenderTarget,"room"..i) then
+            for j=0,i-1 do render.destroyRenderTarget("room"..j) end
+            error("Moonroom needs fifteen free render targets")
+        end
+        coroutine.yield()
+    end
+    local materials={}
+    for i=0,14 do
+        local name="room"..i
+        local url=base..name..".png"
+        local mat=material.create("UnlitGeneric")
+        materials[i]=mat
+        mat:setInt("$flags",8192)
+        mat:setTextureRenderTarget("$basetexture",name)
+        mat:setTextureURL("$basetexture",url,function(result)
+            if not result then print("Moonroom texture failed",url) end
+        end)
+        coroutine.yield()
+    end
+    for i=0,14 do
+        local name="room"..i
+        local part=loadPart(name)
+        if not hologram.canSpawn() then error("Free up fifteen hologram slots for Moonroom") end
+        local h=hologram.create(origin,angle,"models/hunter/blocks/cube025x025x025.mdl")
+        h:setRenderBounds(V(-200,-200,-10),V(200,200,165))
+        h:setMesh(part)
+        h:setMeshMaterial(materials[i])
+        coroutine.yield()
+    end
+    window()
+end
+net.receive("placement",function()
+    if origin then return end
+    origin=net.readVector()
+    -- The Z-up OBJ and collision hulls share axes on this hologram model.
+    angle=net.readAngle()
+    local worker=coroutine.create(build)
+    hook.add("think","assemble",function()
+        if cpuTotalAverage()>cpuMax()*.65 then return end
+        if not hasPermission("http.get",base.."room0.obj")
+            or not hasPermission("mesh") or not hasPermission("hologram.create")
+            or not hasPermission("material.create") or not hasPermission("material.urlcreate",base.."room0.png") then return end
+        local stop=math.min(cpuMax()*.45,cpuUsed()+.0025)
+        for i=1,64 do
+            if cpuUsed()>=stop then break end
+            local ok,err=pcall(coroutine.resume,worker)
+            if ok and err=="wait" then break end
+            if not ok or coroutine.status(worker)=="dead" then
+                hook.remove("think","assemble")
+                if not ok then print("Moonroom",err)
+                elseif player()==owner() then print("Moonroom geometry ready") end
+                return
+            end
+        end
+    end)
+end)
