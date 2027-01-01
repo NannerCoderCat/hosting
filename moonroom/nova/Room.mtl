@@ -1,0 +1,55 @@
+newmtl room0
+Kd 1 1 1
+illum 0
+map_Kd room0.png
+
+newmtl room1
+Kd 1 1 1
+illum 0
+map_Kd room1.png
+
+newmtl room2
+Kd 1 1 1
+illum 0
+map_Kd room2.png
+
+newmtl room3
+Kd 1 1 1
+illum 0
+map_Kd room3.png
+
+newmtl room4
+Kd 1 1 1
+illum 0
+map_Kd room4.png
+
+newmtl room5
+Kd 1 1 1
+illum 0
+map_Kd room5.png
+
+newmtl room6
+Kd 1 1 1
+illum 0
+map_Kd room6.png
+
+newmtl room7
+Kd 1 1 1
+illum 0
+map_Kd room7.png
+
+newmtl room8
+Kd 1 1 1
+illum 0
+map_Kd room8.png
+
+newmtl room9
+Kd 1 1 1
+illum 0
+map_Kd room9.png
+
+newmtl room10
+Kd 1 1 1
+illum 0
+map_Kd room10.png
+
