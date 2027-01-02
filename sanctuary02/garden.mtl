@@ -10,6 +10,9 @@ map_Kd atlas.png
 newmtl gate
 Kd 1 1 1
 map_Kd atlas.png
+newmtl basin
+Kd 1 1 1
+map_Kd atlas.png
 newmtl floor
 Kd 1 1 1
 map_Kd soil.jpg
@@ -18,16 +21,10 @@ Kd 1 1 1
 map_Kd water.jpg
 newmtl outcrop
 Kd 1 1 1
-map_Kd stone.jpg
+map_Kd mossy_rock.jpg
 newmtl foam
 Kd 1 1 1
 map_Kd foam.jpg
-newmtl basin
-Kd 1 1 1
-map_Kd atlas.png
-newmtl timber
-Kd 1 1 1
-map_Kd stone.jpg
 newmtl bark
 Kd 1 1 1
 map_Kd bark.jpg
@@ -37,6 +34,9 @@ map_Kd plants.png
 newmtl leaves
 Kd 1 1 1
 map_Kd leaves.png
+newmtl timber
+Kd 1 1 1
+map_Kd stone.jpg
 newmtl fittings
 Kd 1 1 1
 map_Kd atlas.png
