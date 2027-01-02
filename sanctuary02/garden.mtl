@@ -13,9 +13,6 @@ map_Kd atlas.png
 newmtl floor
 Kd 1 1 1
 map_Kd soil.jpg
-newmtl basin
-Kd 1 1 1
-map_Kd atlas.png
 newmtl water
 Kd 1 1 1
 map_Kd water.jpg
@@ -25,6 +22,9 @@ map_Kd stone.jpg
 newmtl foam
 Kd 1 1 1
 map_Kd foam.jpg
+newmtl basin
+Kd 1 1 1
+map_Kd atlas.png
 newmtl timber
 Kd 1 1 1
 map_Kd stone.jpg
