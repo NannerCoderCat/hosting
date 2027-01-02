@@ -37,3 +37,9 @@ map_Kd plants.png
 newmtl leaves
 Kd 1 1 1
 map_Kd leaves.png
+newmtl fittings
+Kd 1 1 1
+map_Kd atlas.png
+newmtl sky
+Kd 1 1 1
+map_Kd sky.jpg
